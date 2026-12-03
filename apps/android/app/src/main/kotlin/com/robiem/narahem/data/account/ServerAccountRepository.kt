@@ -8,6 +8,7 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -187,9 +188,11 @@ class ServerAccountRepository(
 
     /**
      * Exchanges the refresh token for a new access token and refresh token. The new refresh token
-     * is saved before use because the old one is already spent.
+     * is saved before use because the old one is already spent. It runs to the end even if the
+     * screen that asked is closed: the server has already swapped the tokens, so dropping the
+     * answer would leave the phone with a spent token, and signed out.
      */
-    private suspend fun rotate(origin: HttpUrl): String {
+    private suspend fun rotate(origin: HttpUrl): String = withContext(NonCancellable) {
         val old = refreshGrant ?: error("Sign in required.")
         try {
             val result = request(
@@ -203,7 +206,7 @@ class ServerAccountRepository(
             remembered?.write(RememberedSession(origin.toString(), nextRefresh))
             refreshGrant = nextRefresh
             token = nextAccess
-            return nextAccess
+            nextAccess
         } catch (expired: AccountRequestException) {
             if (expired.status == 401) {
                 remembered?.clear()

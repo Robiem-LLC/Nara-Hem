@@ -472,10 +472,6 @@ class SetupTests(unittest.TestCase):
         self.assertNotEqual(access, next_access)
         self.assertNotEqual(refresh, next_refresh)
         self.assertEqual(
-            native.post("/api/native/session/refresh", json={"refresh_token": refresh}).status_code,
-            401,
-        )
-        self.assertEqual(
             self.client.get(
                 "/api/session", headers={"Authorization": f"Bearer {next_access}"}
             ).status_code,
@@ -520,14 +516,15 @@ class SetupTests(unittest.TestCase):
         current = native.post("/api/native/session/refresh", json={"refresh_token": stolen}).json()[
             "refresh_token"
         ]
-        # A quick retry of the old token (lost response) only fails; the phone keeps its new grant.
+        # The phone received and used its new token, so the old one is spent.
+        current = native.post(
+            "/api/native/session/refresh", json={"refresh_token": current}
+        ).json()["refresh_token"]
+        # A quick retry of the old token (two requests racing) only fails; the phone keeps going.
         self.assertEqual(
             native.post("/api/native/session/refresh", json={"refresh_token": stolen}).status_code,
             401,
         )
-        current = native.post(
-            "/api/native/session/refresh", json={"refresh_token": current}
-        ).json()["refresh_token"]
         later = time.time() + 600
         with patch("narahem.app.time.time", return_value=later):
             self.assertEqual(
@@ -556,6 +553,82 @@ class SetupTests(unittest.TestCase):
             ).status_code,
             200,
         )
+
+    def test_native_refresh_recovers_once_when_the_new_token_never_arrived(self):
+        self.assertEqual(self.setup_owner().status_code, 201)
+        native = TestClient(self.app, base_url=PUBLIC)
+        native.headers["X-NaraHem-Client"] = "native"
+        kept = native.post(
+            "/api/login", json={"email": OWNER, "password": PASSWORD, "native": True}
+        ).json()["refresh_token"]
+        # The server rotates, but the phone never gets the answer (closed screen, lost signal).
+        lost = native.post("/api/native/session/refresh", json={"refresh_token": kept}).json()[
+            "refresh_token"
+        ]
+        later = time.time() + 6 * 3600
+        with patch("narahem.app.time.time", return_value=later):
+            # Hours later it tries again with the token it still has, and carries on signed in.
+            recovered = native.post("/api/native/session/refresh", json={"refresh_token": kept})
+            self.assertEqual(recovered.status_code, 200, recovered.text)
+            fresh = recovered.json()["refresh_token"]
+            access = recovered.json()["access_token"]
+            self.assertEqual(
+                native.get(
+                    "/api/session", headers={"Authorization": f"Bearer {access}"}
+                ).status_code,
+                200,
+            )
+            # Only once: the same old token again is reuse, and ends every phone session.
+            self.assertEqual(
+                native.post(
+                    "/api/native/session/refresh", json={"refresh_token": kept}
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                native.post(
+                    "/api/native/session/refresh", json={"refresh_token": fresh}
+                ).status_code,
+                401,
+            )
+        with Session(self.app.state.engine) as db:
+            from narahem.models import AuditEntry
+
+            actions = set(db.scalars(select(AuditEntry.action)))
+            self.assertIn("session.refresh_recovered", actions)
+            self.assertIn("session.refresh_reuse", actions)
+        self.assertNotEqual(lost, fresh)
+
+    def test_native_refresh_unused_token_showing_up_after_recovery_is_reuse(self):
+        self.assertEqual(self.setup_owner().status_code, 201)
+        native = TestClient(self.app, base_url=PUBLIC)
+        native.headers["X-NaraHem-Client"] = "native"
+        old = native.post(
+            "/api/login", json={"email": OWNER, "password": PASSWORD, "native": True}
+        ).json()["refresh_token"]
+        unused = native.post("/api/native/session/refresh", json={"refresh_token": old}).json()[
+            "refresh_token"
+        ]
+        recovered = native.post("/api/native/session/refresh", json={"refresh_token": old}).json()[
+            "refresh_token"
+        ]
+        # The token given out before the recovery turns up after all, so two copies exist.
+        later = time.time() + 600
+        with patch("narahem.app.time.time", return_value=later):
+            self.assertEqual(
+                native.post(
+                    "/api/native/session/refresh", json={"refresh_token": unused}
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                native.post(
+                    "/api/native/session/refresh", json={"refresh_token": recovered}
+                ).status_code,
+                401,
+            )
+        with Session(self.app.state.engine) as db:
+            self.assertEqual(db.query(NativeRefreshSession).count(), 0)
 
     def test_brute_force_throttled_without_enumeration(self):
         self.setup_owner()

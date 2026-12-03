@@ -1,9 +1,11 @@
 """Browser sign-in sessions and the native apps' rotating refresh grants."""
 
 from sqlalchemy import (
+    Boolean,
     Float,
     ForeignKey,
     String,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,3 +45,9 @@ class RetiredNativeRefresh(Base):
     )
     retired: Mapped[float] = mapped_column(Float)
     expires: Mapped[float] = mapped_column(Float)
+    # Digest of the token issued in its place, so a phone that never received that token (a lost
+    # response) can be given a new one once, instead of being signed out.
+    successor: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # True if it was retired by that recovery: then it was never received, and a later use of it
+    # means a copy exists.
+    recovered: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

@@ -145,7 +145,9 @@ def install(app, *, current, database, issue_password_reset, login_guard, login_
         body: NativeRefreshInput, request: Request, db: Session = Depends(database)
     ):
         """Exchanges a phone's refresh token for a new access token and refresh token. Reuse of
-        an old token ends every phone session for the account.
+        an old token ends every phone session for the account, unless the token that replaced it
+        was never used: then the phone never received it (a lost response, or the app closed
+        mid-way), and it gets a new one, once.
         """
         # No IP limit: tokens are 256-bit random, and behind a proxy an IP limit would let anyone
         # block every phone's refresh.
@@ -155,27 +157,12 @@ def install(app, *, current, database, issue_password_reset, login_guard, login_
             .where(NativeRefreshSession.id == old_hash)
             .with_for_update()
         ).scalar_one_or_none()
-        account = db.get(Account, grant.account_id) if grant else None
         now = time.time()
+        recovered = False
         if not grant:
-            retired = db.get(RetiredNativeRefresh, old_hash)
-            if (
-                retired
-                and retired.expires > now
-                and now - retired.retired > REFRESH_REUSE_GRACE_SECONDS
-            ):
-                # A rotated token was reused, so a copy was stolen: end every phone session for the
-                # account. Device keys are unaffected.
-                db.query(NativeRefreshSession).filter_by(account_id=retired.account_id).delete(
-                    synchronize_session=False
-                )
-                db.query(RetiredNativeRefresh).filter_by(account_id=retired.account_id).delete(
-                    synchronize_session=False
-                )
-
-                audit(db, "session.refresh_reuse", retired.account_id, retired.account_id)
-                db.commit()
-            raise HTTPException(401, "Remembered sign-in is no longer valid")
+            grant = lost_response(db, old_hash, now)
+            recovered = True
+        account = db.get(Account, grant.account_id)
         if grant.expires <= now or not account or account.status != "active":
             raise HTTPException(401, "Remembered sign-in is no longer valid")
         next_token = secrets.token_urlsafe(32)
@@ -183,9 +170,15 @@ def install(app, *, current, database, issue_password_reset, login_guard, login_
         db.query(RetiredNativeRefresh).filter(RetiredNativeRefresh.expires < now).delete(
             synchronize_session=False
         )
+        # The token being replaced: the one presented, or after a lost response the unused one.
         db.add(
             RetiredNativeRefresh(
-                id=old_hash, account_id=account.id, retired=now, expires=grant.expires
+                id=grant.id,
+                account_id=account.id,
+                retired=now,
+                expires=grant.expires,
+                successor=digest(next_token),
+                recovered=recovered,
             )
         )
         grant.id = digest(next_token)
@@ -195,6 +188,36 @@ def install(app, *, current, database, issue_password_reset, login_guard, login_
         )
         db.commit()
         return {"access_token": token, "refresh_token": next_token, "expires_in": 43200}
+
+    def lost_response(db, old_hash, now):
+        """Returns the grant for a retired token whose replacement was never used, so the phone
+        can carry on. Otherwise raises 401, and after the grace period ends every phone session
+        for the account: the token was reused, so a copy was stolen.
+        """
+        retired = db.get(RetiredNativeRefresh, old_hash)
+        successor = None
+        if not retired or retired.expires <= now:
+            raise HTTPException(401, "Remembered sign-in is no longer valid")
+        if retired.successor and not retired.recovered:
+            successor = db.execute(
+                select(NativeRefreshSession)
+                .where(NativeRefreshSession.id == retired.successor)
+                .with_for_update()
+            ).scalar_one_or_none()
+        if successor:
+            audit(db, "session.refresh_recovered", retired.account_id, retired.account_id)
+            return successor
+        if now - retired.retired > REFRESH_REUSE_GRACE_SECONDS:
+            # Device keys are unaffected.
+            db.query(NativeRefreshSession).filter_by(account_id=retired.account_id).delete(
+                synchronize_session=False
+            )
+            db.query(RetiredNativeRefresh).filter_by(account_id=retired.account_id).delete(
+                synchronize_session=False
+            )
+            audit(db, "session.refresh_reuse", retired.account_id, retired.account_id)
+            db.commit()
+        raise HTTPException(401, "Remembered sign-in is no longer valid")
 
     @app.post("/api/native/session/revoke")
     def native_session_revoke(body: NativeRefreshInput, db: Session = Depends(database)):

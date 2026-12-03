@@ -7,6 +7,9 @@ import com.robiem.narahem.data.FakeAndroidKeyStore
 import com.robiem.narahem.ui.components.initials
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -65,6 +68,30 @@ class AccountSessionTest {
         assertEquals(Account("Admin", true, "home", "acc", "admin"), account)
         repeat(3) { server.takeRequest() }
         return repo
+    }
+
+    @Test fun aNewRefreshTokenIsKeptWhenTheScreenThatAskedIsClosed() = runBlocking<Unit> {
+        val repo = signedIn()
+        reply("""{"detail":"Session expired"}""", 401)
+        // The server swaps the tokens, but its answer arrives after the screen is closed.
+        server.enqueue(
+            MockResponse().setBody("""{"access_token":"a2","refresh_token":"r2"}""")
+                .setBodyDelay(300, TimeUnit.MILLISECONDS)
+        )
+        val screen = launch(Dispatchers.IO) {
+            runCatching { repo.authenticated("/api/places", null, "GET") }
+        }
+        assertEquals("/api/places", server.takeRequest().path)
+        assertEquals("/api/native/session/refresh", server.takeRequest().path)
+        screen.cancelAndJoin()
+        // The next launch signs in again with the token the server gave, not the spent one.
+        reply("""{"access_token":"a3","refresh_token":"r3"}""")
+        reply("""{"id":"acc","username":"sam","verified":true}""")
+        reply("""{"id":"home"}""")
+        assertEquals("sam", ServerAccountRepository(client, context).restoreSession(address)!!.name)
+        val restore = server.takeRequest()
+        assertEquals("/api/native/session/refresh", restore.path)
+        assertEquals("r2", JSONObject(restore.body.readUtf8()).getString("refresh_token"))
     }
 
     @Test fun rememberedSignInIsRestoredOnTheSameServerOnly() = runBlocking<Unit> {
