@@ -40,15 +40,15 @@ In GitHub, open **Actions**, pick the workflow, click **Run workflow** and choos
 
 [`site/site.json`](../site/site.json) holds the listings: `app_store`, `google_play` and
 `alexa_skill`. The website shows each one's official badge
-([`docs/marketing/badges`](marketing/badges)) at the bottom right of every page, and the App Store badge in
-place of the TestFlight button. On a phone, a badge opens the store's app.
+([`docs/marketing/badges`](marketing/badges)) at the bottom right of every page, the App Store badge
+in place of the TestFlight button, and the Google Play badge on the Android page and in the install
+guide, with the APK from GitHub beside it for phones without Google Play. On a phone, a badge opens
+the store's app.
 
-The Android page and the install guide keep the APK from GitHub until Google Play is live. Then set
-the `NARAHEM_ANDROID_APP_URL` repository variable (**Settings** → **Secrets and variables** →
-**Actions** → **Variables**) to the `google_play` link: the next push to `main` shows the Google
-Play badge there too, with the APK beside it for phones without Google Play, and the server image
-built by that push puts the Play link in invitation emails. `NARAHEM_IOS_APP_URL` does the same for
-the iPhone link in invitation emails: the App Store link in place of TestFlight.
+Invitation emails take their app links from two repository variables (**Settings** → **Secrets and
+variables** → **Actions** → **Variables**): `NARAHEM_IOS_APP_URL` (TestFlight until set) and
+`NARAHEM_ANDROID_APP_URL` (the latest GitHub Release APK until set). Set them to the `app_store` and
+`google_play` links; the server image built by the next push to `main` uses them.
 
 ## Versions
 

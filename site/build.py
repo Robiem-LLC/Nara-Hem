@@ -18,7 +18,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from PIL import Image
 
@@ -145,22 +144,15 @@ def badge(config, store):
     )
 
 
-def on_google_play(config):
-    """Returns True once the Android link is the Google Play page, so the Android download is
-    shown as the Google Play badge. Until then it's the APK from GitHub.
-    """
-    return urlsplit(config["android"]).hostname == "play.google.com"
-
-
 def install_apps(config):
-    """Returns the setup page's app links: the App Store badge, or TestFlight without one, and the
-    Google Play badge once the Android link is the Play page, otherwise the Android download.
+    """Returns the setup page's app links: each store's badge, or TestFlight and the Android
+    download from GitHub without one.
     """
     iphone = badge(config, "app_store") or (
         config["testflight"]
         and f'<a href="{html.escape(config["testflight"])}">iPhone (TestFlight)</a>'
     )
-    android = (badge(config, "google_play") if on_google_play(config) else "") or (
+    android = badge(config, "google_play") or (
         config["android"] and f'<a href="{html.escape(config["android"])}">Android</a>'
     )
     links = "".join(link for link in (iphone, android) if link)
@@ -269,7 +261,6 @@ def main(media, output):
         "alexa_name": config.get("alexa_name") or config["name"],
         "install": "setup.html",
         **{store: config.get(store, "") for store in BADGE_FILES},
-        "on_google_play": on_google_play(config),
         **(
             {"google_maps_key": key, "google_styles": google_styles()}
             if (key := os.environ.get(GOOGLE_KEY, "").strip())
