@@ -289,7 +289,7 @@
             <li>Choose who in the household can see you.</li>
           </ul>
           ${
-            SITE.on_google_play
+            SITE.google_play
               ? `<div class="links">${storeBadge('google_play')}${linkButton(
                   'Download the APK',
                   SITE.github && `${SITE.github}/releases/latest`,
@@ -373,8 +373,8 @@
     ],
     android: [
       'Android app',
-      'Download the app directly, then sign in with the server address and account from ' +
-        'your invitation.',
+      (SITE.google_play ? 'Get it on Google Play' : 'Download the app directly') +
+        ', then sign in with the server address and account from your invitation.',
     ],
     alexa: [
       'Alexa integration',
