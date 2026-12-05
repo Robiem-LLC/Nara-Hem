@@ -41,9 +41,8 @@ In GitHub, open **Actions**, pick the workflow, click **Run workflow** and choos
 [`site/site.json`](../site/site.json) holds the listings: `app_store`, `google_play` and
 `alexa_skill`. The website shows each one's official badge
 ([`docs/marketing/badges`](marketing/badges)) at the bottom right of every page, the App Store badge
-in place of the TestFlight button, and the Google Play badge on the Android page and in the install
-guide, with the APK from GitHub beside it for phones without Google Play. On a phone, a badge opens
-the store's app.
+in place of the TestFlight button, and the Google Play badge in place of the Android download on the
+Android page and in the install guide. On a phone, a badge opens the store's app.
 
 Invitation emails take their app links from two repository variables (**Settings** → **Secrets and
 variables** → **Actions** → **Variables**): `NARAHEM_IOS_APP_URL` (TestFlight until set) and

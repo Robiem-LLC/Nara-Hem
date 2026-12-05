@@ -290,13 +290,8 @@
           </ul>
           ${
             SITE.google_play
-              ? `<div class="links">${storeBadge('google_play')}${linkButton(
-                  'Download the APK',
-                  SITE.github && `${SITE.github}/releases/latest`,
-                  true,
-                )}</div>
-          <p class="subtle">Needs Android 8.0 or later. For a phone without Google Play, open the
-          APK on the phone and allow your browser to install apps when Android asks.</p>`
+              ? `<div class="links">${storeBadge('google_play')}</div>
+          <p class="subtle">Needs Android 8.0 or later.</p>`
               : `<div class="links">${linkButton('Download the Android app', SITE.android)}</div>
           <p class="subtle">Needs Android 8.0 or later. Open the download on the phone and allow
           your browser to install apps when Android asks.</p>`
