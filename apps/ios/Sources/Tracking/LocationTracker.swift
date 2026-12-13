@@ -197,7 +197,9 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate {
             return
         }
         manager.allowsBackgroundLocationUpdates = true
-        manager.showsBackgroundLocationIndicator = true
+        // No blue location indicator by the camera: with Always permission iOS doesn't need it,
+        // and tapping it by accident opened the app. Background updates work the same.
+        manager.showsBackgroundLocationIndicator = false
         manager.startUpdatingLocation()
         flushDelivery()
     }
