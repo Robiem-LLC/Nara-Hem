@@ -1727,6 +1727,19 @@ img.trip-tiles {
   border-radius: 8px;
   font-size: 14px;
 }
+.member-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.member-choices legend {
+  padding: 0 4px;
+  color: var(--text-subdued);
+}
 .relay-list small {
   color: var(--text-subdued);
   overflow-wrap: anywhere;

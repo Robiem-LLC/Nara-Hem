@@ -610,6 +610,117 @@ function alexaCard(alexa, user) {
   );
 }
 
+/** Returns a checkbox for each member, ticked for those in chosen. */
+function memberChoices(members, chosen, prefix) {
+  return members.map((member) => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.name = 'members';
+    box.value = member.id;
+    box.id = `${prefix}-${member.id}`;
+    box.checked = chosen.includes(member.id);
+    label.className = 'trip-preview-toggle';
+    label.append(box, ` ${member.name}`);
+    return label;
+  });
+}
+
+/** Returns the member IDs ticked inside an element. */
+function tickedMembers(element) {
+  return [...element.querySelectorAll('input[name="members"]:checked')].map((box) => box.value);
+}
+
+/** Fills in the Home Assistant card: the keys, with their members, and the form for a new one. */
+function homeAssistantCard(assistant, user) {
+  const card = document.getElementById('home-assistant-card');
+  if (!assistant) {
+    card.remove();
+    return;
+  }
+  const when = (time) => (time ? new Date(time * 1000).toLocaleString() : 'never');
+  const names = Object.fromEntries(assistant.members.map((m) => [m.id, m.name]));
+  document.getElementById('home-assistant-keys').replaceChildren(
+    ...assistant.keys.map((key) => {
+      const item = document.createElement('li');
+      const text = document.createElement('strong');
+      const detail = document.createElement('small');
+      const choices = document.createElement('div');
+      const actions = document.createElement('div');
+      const save = document.createElement('button');
+      const revoke = document.createElement('button');
+      text.textContent = key.name;
+      const seen = key.members.map((id) => names[id]).join(', ') || 'nobody';
+      detail.textContent = `Sees ${seen} · made ${when(key.created)} · last used ${when(key.last_used)}`;
+      choices.className = 'links';
+      choices.append(...memberChoices(assistant.members, key.members, `ha-${key.id}`));
+      actions.className = 'links';
+      save.className = 'secondary';
+      save.textContent = 'Save members';
+      save.onclick = async () => {
+        try {
+          const body = { members: tickedMembers(choices) };
+          homeAssistantCard(await api(`/api/home-assistant/keys/${key.id}`, 'PUT', body), user);
+          notice('Saved. Home Assistant updates within a minute.');
+        } catch (e) {
+          notice(e.message);
+        }
+      };
+      revoke.className = 'secondary';
+      revoke.textContent = 'Revoke';
+      revoke.onclick = async () => {
+        if (!confirm(`Revoke "${key.name}"? Home Assistant will stop seeing the household.`)) {
+          return;
+        }
+        try {
+          await api(`/api/home-assistant/keys/${key.id}/revoke`, 'POST', {});
+          await dashboard(user);
+          notice('Home Assistant key revoked.');
+        } catch (e) {
+          notice(e.message);
+        }
+      };
+      actions.append(save, revoke);
+      item.append(text, detail, choices, actions);
+      return item;
+    }),
+  );
+  const fieldset = document.getElementById('home-assistant-members');
+  fieldset.replaceChildren(
+    fieldset.querySelector('legend') || document.createElement('legend'),
+    ...memberChoices(
+      assistant.members,
+      assistant.members.map((m) => m.id),
+      'ha-new',
+    ),
+  );
+  card.querySelector('[data-slot="home-assistant-address"]').textContent = assistant.address;
+}
+
+/** Wires up the form that makes a Home Assistant key, and its copy button. */
+function homeAssistantForm(user) {
+  bind('home-assistant-new', async (data, form) => {
+    const made = await api('/api/home-assistant/keys', 'POST', {
+      name: data.name,
+      members: tickedMembers(form),
+    });
+    homeAssistantCard(made, user);
+    document.getElementById('home-assistant-key').value = made.key;
+    document.getElementById('home-assistant-made').hidden = false;
+    notice('Home Assistant key made. Copy it now.');
+  });
+  document.getElementById('home-assistant-copy').onclick = async () => {
+    const field = document.getElementById('home-assistant-key');
+    try {
+      await navigator.clipboard.writeText(field.value);
+      notice('Key copied.');
+    } catch {
+      field.select();
+      notice('Select the key and copy it.');
+    }
+  };
+}
+
 /** Shows the admin settings page. */
 async function dashboard(user) {
   const navigation = ++navigationVersion;
@@ -620,12 +731,13 @@ async function dashboard(user) {
     await manageHousehold(user);
     return;
   }
-  const [status, mail, relays, texting, alexa, version] = await Promise.all([
+  const [status, mail, relays, texting, alexa, assistant, version] = await Promise.all([
     api('/api/admin'),
     api('/api/mail'),
     api('/api/push/relays').catch(() => ({ relays: [] })),
     api('/api/texting').catch(() => null),
     api('/api/alexa').catch(() => null),
+    api('/api/home-assistant').catch(() => null),
     api('/api/version').catch(() => null),
   ]);
   if (
@@ -654,7 +766,9 @@ async function dashboard(user) {
   showRelays(relays.relays);
   textingCard(texting, user);
   alexaCard(alexa, user);
+  homeAssistantCard(assistant, user);
   aboutCard(version);
+  if (assistant) homeAssistantForm(user);
   document.getElementById('register-relays').onclick = async () => {
     try {
       showRelays((await api('/api/push/relays/register', 'POST', {})).relays);

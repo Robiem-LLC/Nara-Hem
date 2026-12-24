@@ -169,7 +169,7 @@ def create_app(
     """Creates the FastAPI app: database, encryption key, middleware, routes and background
     workers.
     """
-    from narahem import mobile_enrollment, web_pages
+    from narahem import home_assistant, mobile_enrollment, web_pages
     from narahem.account_api import (
         admin_settings,
         contact_change,
@@ -355,7 +355,12 @@ def create_app(
         headers.
         """
         if request.url.path != "/healthz":
-            if request.headers.get("host", "").lower() != url.netloc.lower():
+            host = request.headers.get("host", "").lower()
+            # Home Assistant's add-on reaches this server by its own name on that machine.
+            internal = request.url.path.startswith(home_assistant.API) and (
+                host in home_assistant.internal_hosts()
+            )
+            if host != url.netloc.lower() and not internal:
                 return JSONResponse({"detail": "Unrecognized server address"}, 400)
             if request.method not in ("GET", "HEAD", "OPTIONS"):
                 origin = request.headers.get("origin")

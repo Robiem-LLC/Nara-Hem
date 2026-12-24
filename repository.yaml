@@ -1,0 +1,6 @@
+# Lets Home Assistant install the Nära Hem add-on from this repository: in Home Assistant,
+# Settings → Add-ons (Apps) → Add-on store → ⋮ → Repositories, add this repository's address.
+# The add-on itself is in deploy/home-assistant/narahem.
+name: Nära Hem
+url: https://github.com/Robiem-LLC/Nara-Hem
+maintainer: Robiem LLC

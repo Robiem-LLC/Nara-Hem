@@ -1,0 +1,77 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to your Nära Hem server",
+        "description": "In Nära Hem, open Admin settings, make a key under Home Assistant and tick the members Home Assistant may see.",
+        "data": {
+          "url": "Server address",
+          "key": "Home Assistant key"
+        },
+        "data_description": {
+          "url": "The address you use for Nära Hem in a browser, like https://narahem.example.com",
+          "key": "Starts with nhha_. It's shown once, when you make it."
+        }
+      },
+      "hassio_confirm": {
+        "title": "Nära Hem add-on found",
+        "description": "In Nära Hem, open Admin settings, make a key under Home Assistant and tick the members Home Assistant may see.",
+        "data": {
+          "key": "Home Assistant key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nära Hem needs a new key",
+        "description": "The server at {url} no longer accepts the key: it may have been revoked. Make a new one in Nära Hem's Admin settings.",
+        "data": {
+          "key": "Home Assistant key"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "The server didn't accept this key. Check it starts with nhha_ and hasn't been revoked.",
+      "cannot_connect": "Couldn't reach a Nära Hem server at that address."
+    },
+    "abort": {
+      "already_configured": "This household is already set up.",
+      "reauth_successful": "The new key works.",
+      "wrong_household": "That key belongs to a different household."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "driving": { "name": "Driving" },
+      "charging": { "name": "Charging" },
+      "sharing": { "name": "Sharing location" }
+    },
+    "button": {
+      "ring": { "name": "Ring phone" }
+    },
+    "event": {
+      "alerts": {
+        "name": "Alerts",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "arrived": "Arrived",
+              "left": "Left"
+            }
+          }
+        }
+      }
+    },
+    "image": {
+      "photo": { "name": "Photo" }
+    },
+    "sensor": {
+      "place": { "name": "Place" },
+      "battery": { "name": "Battery" },
+      "speed": { "name": "Speed" },
+      "still_since": { "name": "Still since" },
+      "last_seen": { "name": "Last seen" },
+      "last_trip_distance": { "name": "Last trip distance" },
+      "last_trip_top_speed": { "name": "Last trip top speed" },
+      "last_trip_end": { "name": "Last trip ended" }
+    }
+  }
+}

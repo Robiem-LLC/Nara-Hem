@@ -19,7 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session
 
-from narahem import alexa_api, household_alerts, review_mode
+from narahem import alexa_api, home_assistant, household_alerts, review_mode
 from narahem.app import account_trusted, digest, trusted_accounts
 from narahem.data_service import (
     DAY,
@@ -658,6 +658,19 @@ def install(
         app, admin=admin, database=database, quota=quota, visible_query=visible_query
     )
     push_subscriptions.install(app, approved=approved, cipher=cipher, database=database)
+
+    home_assistant.install(
+        app,
+        admin=admin,
+        alert_memory=alert_memory,
+        cipher=cipher,
+        database=database,
+        member_name=member_name,
+        server_places=server_places,
+        store_command=store_command,
+        trip_endpoint_labels=trip_endpoint_labels,
+        trip_processor=trip_processor,
+    )
 
     if alexa_api.enabled():
         alexa_hooks |= alexa_api.install(

@@ -1,0 +1,13 @@
+{
+  "domain": "narahem",
+  "name": "Nära Hem",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Robiem-LLC/Nara-Hem/blob/main/docs/home-assistant.md",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Robiem-LLC/Nara-Hem/issues",
+  "requirements": [],
+  "version": "1.0.5"
+}

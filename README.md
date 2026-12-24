@@ -8,6 +8,8 @@ Android apps and the browser connect to it.
 - **Trips:** each drive, with distance, top speed and the route.
 - **Find my phone:** ring a household member's phone, if they've turned it on in the app.
 - **Alexa (optional):** "Alexa, ask Close to Home where Sam is."
+- **Home Assistant (optional):** chosen members as devices, with their location, place, trips,
+  battery, alerts and a button that rings their phone. See [docs/home-assistant.md](docs/home-assistant.md).
 
 **Your household server can read everyone's locations, trips, saved places and profile photos.**
 See [what the server can see](docs/security-model.md#what-the-server-can-see). New phones and
@@ -20,6 +22,8 @@ browsers only get household data once they've been approved.
 - **Apps:** sign in with your server's address and your account; your server's invitation email
   has the download links.
 - **Alexa:** [docs/alexa.md](docs/alexa.md).
+- **Home Assistant:** [docs/home-assistant.md](docs/home-assistant.md): the integration, and an
+  add-on that runs the server inside Home Assistant.
 
 ## Roadmap
 

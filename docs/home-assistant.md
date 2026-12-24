@@ -1,0 +1,79 @@
+# Home Assistant
+
+Show your household in Home Assistant. Each member you choose becomes a device with:
+
+| Entity                                                   | What it shows                                                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Tracker (`device_tracker.maya`)                          | Where their phone is, with their photo, on Home Assistant's map. Your zones decide home or away. |
+| Place                                                    | The Nära Hem saved place they're at, or "Away".                                                  |
+| Driving, Speed                                           | Whether they're on a trip right now, and how fast.                                               |
+| Last trip distance, Last trip top speed, Last trip ended | Their latest drive, with where it started and ended.                                             |
+| Still since                                              | When they stopped moving.                                                                        |
+| Battery, Charging                                        | Their phone's battery.                                                                           |
+| Alerts                                                   | The household alerts about them as they happen: "Maya arrived at School", "Maya left Home".      |
+| Ring phone                                               | Rings their phone for up to 2 minutes, like Find my phone in the app.                            |
+| Photo                                                    | Their profile photo.                                                                             |
+
+Every alert is also fired on Home Assistant's event bus as `narahem_alert`, with `member`,
+`kind` (`arrived` or `left`), `place`, `text`, `distance_m` and `max_speed_mps`, for automations
+like "when someone arrives home after a drive, turn on the porch light".
+
+## Before you start
+
+- Home Assistant sees the members you tick, as your administrator account sees them. Anyone who
+  can use your Home Assistant can see where they are and ring their phones. Tell them.
+- Home Assistant asks your server every 30 seconds. A move shows up there within about half a
+  minute of the phone sending it.
+- Alerts are the household's own: only the places and members that have alerts turned on in the
+  app send them. For anything else, use the Place sensor or Home Assistant's zones.
+- Rings only work for phones with **Find my phone** turned on in the app.
+
+## Set it up
+
+1. **Install the integration.** In HACS, open ⋮ → **Custom repositories**, add this repository's
+   address as type **Integration**, then install **Nära Hem** and restart Home Assistant. (Without
+   HACS, copy `custom_components/narahem` into your Home Assistant `config/custom_components`.)
+2. **Make a key.** In Nära Hem's web app, open **Admin settings → Home Assistant**, tick the
+   members Home Assistant may see and choose **Make key**. Copy the key: it's shown once.
+3. **Add the household.** In Home Assistant, go to **Settings → Devices & services → Add
+   integration → Nära Hem**, and enter your server's address (the one you use in a browser) and
+   the key.
+
+To change who Home Assistant sees, tick or untick members on the key in Admin settings and
+choose **Save members**; Home Assistant adds or greys out their devices within a minute.
+**Revoke** ends the key at once; Home Assistant then asks for a new one. A key also stops working
+if the account that made it is no longer the administrator.
+
+## Run the server inside Home Assistant (add-on)
+
+If you run Home Assistant OS, Home Assistant can run the Nära Hem server itself, so there's no
+separate Docker stack. Home Assistant backs it up with its own backups.
+
+1. In Home Assistant, go to **Settings → Add-ons → Add-on store** (newer versions call add-ons
+   _apps_), open ⋮ → **Repositories** and add this repository's address.
+2. Install **Nära Hem**. On its **Configuration** tab, set **Public address** to the `https://`
+   address your household's phones will use: your reverse proxy, Cloudflare Tunnel or similar
+   must forward it to port 8080 on the Home Assistant machine.
+3. Start it, open the **Log** tab and copy the first-run setup token, then open the public
+   address in a browser and finish [first-time setup](setup.md).
+4. Home Assistant shows **Nära Hem discovered**. Make a key as above and enter it; the address is
+   already filled in.
+
+Things to know about the add-on:
+
+- It only runs on 64-bit Intel and AMD machines (not a Raspberry Pi), because that's the only
+  server image that's built.
+- It keeps the household in a single-file database (SQLite) in the add-on's own storage rather
+  than PostgreSQL. That's plenty for a household.
+- Inside Home Assistant the integration reaches the server by the add-on's own name, which the
+  server accepts for Home Assistant's requests only.
+
+## If something's wrong
+
+- **"The server didn't accept this key"**: it was mistyped, revoked, or the account that made it
+  is no longer the administrator. Make a new one.
+- **"Couldn't reach a Nära Hem server"**: check the address opens Nära Hem in a browser on the
+  Home Assistant machine's network.
+- **A member's entities are unavailable**: their key no longer includes them, or they were
+  removed from the household.
+- **Ring phone is greyed out**: their phone doesn't have Find my phone turned on.

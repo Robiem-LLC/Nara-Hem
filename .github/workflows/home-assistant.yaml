@@ -1,0 +1,43 @@
+name: Home Assistant
+
+# Tests the Home Assistant integration (custom_components/narahem) with Home Assistant's own test
+# harness, and checks it with hassfest, Home Assistant's validator for integrations. The harness
+# needs Python 3.14, which the Linux runner doesn't have, so this runs on GitHub's runners and
+# only when the integration or its tests change.
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'custom_components/**'
+      - 'tests/home_assistant/**'
+      - 'hacs.json'
+      - 'VERSION'
+      - '.github/workflows/home-assistant.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-assistant-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    if: github.repository == vars.NARAHEM_TRUSTED_REPOSITORY
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Python 3.14 and the pinned test harness
+        run: |
+          python3 -m pip install --quiet --user uv==0.11.32
+          ~/.local/bin/uv venv --quiet --python 3.14 .venv-ha
+          VIRTUAL_ENV=.venv-ha ~/.local/bin/uv pip install --quiet -r tests/home_assistant/requirements.txt
+      - name: Run the integration tests
+        working-directory: tests/home_assistant
+        run: ../../.venv-ha/bin/python -m pytest -q -p no:cacheprovider
+      - name: Check the integration with hassfest
+        run: docker run --rm -v "$PWD/custom_components:/github/workspace" ghcr.io/home-assistant/hassfest

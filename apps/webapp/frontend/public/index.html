@@ -455,6 +455,42 @@
             address, <strong data-slot="alexa-address"></strong>, and sign in as the administrator.
           </p>
         </section>
+        <section class="card" id="home-assistant-card">
+          <h2>Home Assistant</h2>
+          <p class="subtle">
+            Show household members in Home Assistant: where their phone is, the saved place they're
+            at, whether they're driving, their last trip and battery, and their alerts. Home
+            Assistant can also ring their phones. It sees the members you tick here as this
+            administrator does, and a key can be revoked at any time.
+          </p>
+          <ul id="home-assistant-keys" class="relay-list"></ul>
+          <form id="home-assistant-new">
+            <label for="home-assistant-name">New key for</label>
+            <input
+              id="home-assistant-name"
+              name="name"
+              maxlength="64"
+              value="Home Assistant"
+              required
+            />
+            <fieldset class="member-choices" id="home-assistant-members">
+              <legend>Members Home Assistant may see</legend>
+            </fieldset>
+            <button type="submit">Make key</button>
+          </form>
+          <div id="home-assistant-made" hidden>
+            <p>
+              Copy this key into Home Assistant now: it won't be shown again. In Home Assistant, go
+              to <strong>Settings → Devices &amp; services → Add integration → Nära Hem</strong> and
+              enter this server's address, <strong data-slot="home-assistant-address"></strong>, and
+              the key.
+            </p>
+            <div class="secret-control">
+              <input id="home-assistant-key" readonly autocomplete="off" />
+              <button type="button" class="secondary" id="home-assistant-copy">Copy</button>
+            </div>
+          </div>
+        </section>
         <section class="card">
           <h2>Administrator password</h2>
           <p class="subtle">

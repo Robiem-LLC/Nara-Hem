@@ -34,20 +34,24 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from narahem import alexa_arrivals, alexa_speech, alexa_verify, household_alerts, image_defaults
+from narahem import (
+    alexa_arrivals,
+    alexa_speech,
+    alexa_verify,
+    household_alerts,
+    image_defaults,
+    server_ring,
+)
 from narahem.app import DUMMY_HASH, HASHER, digest, trusted_accounts
-from narahem.data_service import audit, canonical
+from narahem.data_service import audit
 from narahem.models import (
     Account,
     AlexaLink,
     AlexaWatch,
     ClientDevice,
     EncryptedRecord,
-    FindPhoneCapability,
     LatestState,
-    ServiceState,
 )
-from narahem.schemas import FindCommandInput
 
 ENVIRONMENT = "NARAHEM_ALLOW_ALEXA"
 RELAY_CLIENT_ID = "nara-hem-relay"
@@ -425,41 +429,16 @@ def install(
     def ring(db, member, link, background_tasks):
         """Rings a member's phone with a command signed by the server's enrollment key."""
         account_id, name = member
-        phones = [
-            d
-            for d in db.scalars(
-                select(ClientDevice).where(
-                    ClientDevice.account_id == account_id, ClientDevice.status == "approved"
-                )
-            )
-            if json.loads(d.registration).get("platform") in ("ios", "android")
-        ]
-        if not phones:
-            return f"{name} doesn't have a phone set up."
-        phone = phones[0]
-        capability = db.get(FindPhoneCapability, phone.id)
-        if not capability or not capability.enabled:
-            return f"{name}'s phone doesn't have Find my phone turned on."
-        service = db.get(ClientDevice, SERVICE_ID)
-        if not service or service.status != "approved":
-            return "Phone enrollment isn't set up on your server yet, so I can't ring phones."
-        now = int(time.time())
-        body = {
-            "domain": "narahem.find-phone.v1",
-            "household": db.get(ServiceState, 1).household_id,
-            "id": secrets.token_hex(16),
-            "issuer": SERVICE_ID,
-            "target": phone.id,
-            "action": "ring",
-            "issued_at": now,
-            "expires_at": now + 120,
-        }
-        signature = app.state.enrollment_signer.sign(canonical(body)).signature
-        command = FindCommandInput.model_validate(
-            {"body": body, "signature": base64.b64encode(signature).decode()}
+        problem = server_ring.ring(
+            app, db, account_id, link.account_id, store_command, background_tasks
         )
-        store_command(db, command, link.account_id, phone, background_tasks)
-        return f"Ringing {name}'s phone now."
+        return {
+            "no_phone": f"{name} doesn't have a phone set up.",
+            "turned_off": f"{name}'s phone doesn't have Find my phone turned on.",
+            "not_set_up": (
+                "Phone enrollment isn't set up on your server yet, so I can't ring phones."
+            ),
+        }.get(problem, f"Ringing {name}'s phone now.")
 
     def answer(db, alexa, link, background_tasks):
         """Works out what to say to one Alexa request."""

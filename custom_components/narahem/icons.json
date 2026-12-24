@@ -1,0 +1,21 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "driving": { "default": "mdi:car", "state": { "off": "mdi:car-off" } },
+      "sharing": { "default": "mdi:map-marker-account" }
+    },
+    "button": {
+      "ring": { "default": "mdi:cellphone-sound" }
+    },
+    "event": {
+      "alerts": { "default": "mdi:bell-ring" }
+    },
+    "sensor": {
+      "place": { "default": "mdi:map-marker" },
+      "still_since": { "default": "mdi:timer-sand" },
+      "last_trip_distance": { "default": "mdi:map-marker-distance" },
+      "last_trip_top_speed": { "default": "mdi:speedometer" },
+      "last_trip_end": { "default": "mdi:flag-checkered" }
+    }
+  }
+}

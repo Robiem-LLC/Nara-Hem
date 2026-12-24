@@ -1,0 +1,187 @@
+import json
+import os
+import secrets
+import time
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from narahem import demo_family, home_assistant
+from narahem.models import Account, FindPhoneCommand, ServerAlert
+from tests import test_demo_family, test_relay, test_setup
+
+
+@patch.dict(os.environ, test_demo_family.REVIEW)
+@patch.object(demo_family.httpx, "get", test_demo_family.offline)
+@patch.object(home_assistant.household_alerts, "lookup_address", lambda *a: None)
+class HomeAssistantTests(unittest.TestCase):
+    """The admin makes a key for chosen members; Home Assistant reads them and rings phones."""
+
+    setUp = test_relay.RelayTests.setUp
+    start = test_relay.RelayTests.start
+    tearDown = test_relay.RelayTests.tearDown
+    setup_owner = test_relay.RelayTests.setup_owner
+    login = test_relay.RelayTests.login
+    configure = test_relay.RelayTests.configure
+    register = test_relay.RelayTests.register
+    identity = test_relay.RelayTests.identity
+    call = test_relay.RelayTests.call
+    roster = test_relay.RelayTests.roster
+    bootstrap = test_relay.RelayTests.bootstrap
+    family = test_demo_family.DemoFamilyTests.family
+
+    def move_in(self):
+        """Moves the demo family in and returns it with the household's {name: account_id}."""
+        owner = self.bootstrap()
+        service = self.client.post("/api/enrollment/signer", json={}).json()
+        self.call(owner, "POST", "/api/roster", self.roster(owner, [owner, service]))
+        family = self.family()
+        family.start()
+        members = self.client.get("/api/home-assistant").json()["members"]
+        return family, {m["name"]: m["id"] for m in members}
+
+    def make_key(self, members, name="Home Assistant"):
+        """Makes a key for the members and returns it."""
+        reply = self.client.post(
+            "/api/home-assistant/keys", json={"name": name, "members": members}
+        )
+        self.assertEqual(reply.status_code, 200, reply.text)
+        return reply.json()["key"]
+
+    def assistant(self, key, host=None):
+        """Returns a client that calls like the integration: a bearer key and no Origin."""
+        client = TestClient(self.app, base_url=f"http://{host}" if host else test_setup.PUBLIC)
+        client.headers["Authorization"] = "Bearer " + key
+        return client
+
+    def test_home_assistant_sees_only_the_chosen_members(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        self.assertTrue(key.startswith(home_assistant.PREFIX))
+        card = self.client.get("/api/home-assistant").json()
+        self.assertEqual(card["keys"][0]["members"], [names["Maya"]])
+        self.assertNotIn("key", card, "a key is only shown when it is made")
+
+        reply = self.assistant(key).get("/api/home-assistant/v1/household")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        data = reply.json()
+        self.assertEqual(data["household"]["name"], "Test household")
+        self.assertEqual([m["name"] for m in data["members"]], ["Maya"])
+        maya = data["members"][0]
+        self.assertTrue(maya["sharing"])
+        self.assertEqual(maya["place"]["name"], "Laurelhurst Park")
+        self.assertIsInstance(maya["location"]["lat"], float)
+        self.assertEqual(maya["phone"], {"platform": "android", "can_ring": False})
+        self.assertIn("Home", [p["name"] for p in data["places"]])
+
+        photo = self.assistant(key).get(f"/api/home-assistant/v1/members/{names['Maya']}/photo")
+        self.assertEqual(photo.status_code, 200)
+        self.assertEqual(photo.headers["content-type"], "image/jpeg")
+        other = names[next(n for n in names if n not in ("Maya",))]
+        hidden = self.assistant(key).get(f"/api/home-assistant/v1/members/{other}/photo")
+        self.assertEqual(hidden.status_code, 404)
+
+        everyone = self.client.put(
+            f"/api/home-assistant/keys/{card['keys'][0]['id']}",
+            json={"members": list(names.values())},
+        )
+        self.assertEqual(everyone.status_code, 200, everyone.text)
+        data = self.assistant(key).get("/api/home-assistant/v1/household").json()
+        self.assertEqual(len(data["members"]), len(names))
+
+    def test_keys_are_checked_and_revocable(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        api = "/api/home-assistant/v1/household"
+        self.assertEqual(self.assistant("nhha_wrong").get(api).status_code, 401)
+        self.assertEqual(self.client.get(api).status_code, 401, "a browser session isn't a key")
+        unknown = self.client.post(
+            "/api/home-assistant/keys", json={"name": "Spare", "members": ["f" * 32]}
+        )
+        self.assertEqual(unknown.status_code, 422)
+
+        key_id = self.client.get("/api/home-assistant").json()["keys"][0]["id"]
+        revoked = self.client.post(f"/api/home-assistant/keys/{key_id}/revoke", json={})
+        self.assertEqual(revoked.status_code, 200)
+        self.assertEqual(revoked.json()["keys"], [])
+        self.assertEqual(self.assistant(key).get(api).status_code, 401)
+
+    def test_a_key_ends_when_its_admin_stops_being_one(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        with Session(self.app.state.engine) as db:
+            db.scalar(select(Account).where(Account.email == test_setup.OWNER)).role = "member"
+            db.commit()
+        reply = self.assistant(key).get("/api/home-assistant/v1/household")
+        self.assertEqual(reply.status_code, 401)
+
+    def test_home_assistant_rings_a_phone(self):
+        family, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        ring = f"/api/home-assistant/v1/members/{names['Maya']}/ring"
+        refused = self.assistant(key).post(ring, json={})
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn("Find my phone turned off", refused.json()["detail"])
+        family.phones["Maya"].device.put(
+            "/api/find-phone/capability", json={"enabled": True, "platform": "android"}
+        ).raise_for_status()
+        reply = self.assistant(key).post(ring, json={})
+        self.assertEqual(reply.status_code, 200, reply.text)
+        with Session(self.app.state.engine) as db:
+            command = db.scalar(select(FindPhoneCommand))
+            self.assertEqual(json.loads(command.envelope)["body"]["action"], "ring")
+        data = self.assistant(key).get("/api/home-assistant/v1/household").json()
+        self.assertTrue(data["members"][0]["phone"]["can_ring"])
+
+    def test_home_assistant_gets_the_household_alerts(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        cipher = self.app.state.cipher
+        with Session(self.app.state.engine) as db:
+            for account, alert in (
+                (names["Maya"], {"kind": "left", "place": "Home"}),
+                (names["Alex"], {"kind": "left", "place": "Work"}),
+            ):
+                db.add(
+                    ServerAlert(
+                        id=secrets.token_hex(16),
+                        account_id=account,
+                        device_id="d" * 32,
+                        captured_at=int(time.time() * 1000),
+                        created=time.time(),
+                        ready=True,
+                        attempts=0,
+                        payload=cipher.encrypt(json.dumps(alert).encode()).decode(),
+                    )
+                )
+            db.commit()
+        alerts = self.assistant(key).get("/api/home-assistant/v1/household").json()["alerts"]
+        self.assertEqual([a["text"] for a in alerts], ["Maya left Home"])
+
+    def test_the_add_on_host_name_works_for_home_assistant_only(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        with patch.dict(os.environ, {home_assistant.INTERNAL_HOSTS: "narahem-addon:8080"}):
+            inside = self.assistant(key, "narahem-addon:8080")
+            self.assertEqual(inside.get("/api/home-assistant/v1/household").status_code, 200)
+            self.assertEqual(inside.get("/api/admin").status_code, 400)
+        outside = self.assistant(key, "narahem-addon:8080")
+        self.assertEqual(outside.get("/api/home-assistant/v1/household").status_code, 400)
+
+
+class PhotoTests(unittest.TestCase):
+    def test_only_image_data_urls_are_photos(self):
+        self.assertEqual(
+            home_assistant.photo_bytes("data:image/png;base64,iVBORw==")[0], "image/png"
+        )
+        self.assertIsNone(home_assistant.photo_bytes("data:text/html;base64,PGI+"))
+        self.assertIsNone(home_assistant.photo_bytes("data:image/png;base64,***"))
+        self.assertIsNone(home_assistant.photo_bytes("https://example.invalid/a.png"))
+        self.assertIsNone(home_assistant.photo_bytes(None))
+
+
+if __name__ == "__main__":
+    unittest.main()

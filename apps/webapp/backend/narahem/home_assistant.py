@@ -1,0 +1,378 @@
+"""Home Assistant: the household's members as Home Assistant entities.
+
+The admin makes an access key in Admin settings and picks the members Home Assistant may see.
+The Nära Hem integration for Home Assistant (custom_components/narahem at the top of the
+repository) signs in with that key and asks /api/home-assistant/v1/household every 30 seconds.
+It gets what the admin's browser sees of those members: where their phone is, the saved place
+they're at, whether they're driving, their last trip, their battery and the household alerts
+about them. It can also ring their phones.
+
+Only a digest of each key is stored. Revoking a key, or the admin who made it no longer being
+an active admin, ends it at once.
+
+The Home Assistant add-on runs this server on the same machine as Home Assistant, which then
+reaches it by the add-on's own host name rather than the public address. NARAHEM_INTERNAL_HOSTS
+lists such names; they're accepted for /api/home-assistant/v1/ only.
+"""
+
+import base64
+import binascii
+import json
+import os
+import secrets
+import time
+
+from fastapi import BackgroundTasks, Depends, HTTPException, Request, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from narahem import household_alerts, server_ring
+from narahem.app import digest, trusted_accounts
+from narahem.data_service import DAY, audit
+from narahem.models import (
+    Account,
+    ClientDevice,
+    EncryptedRecord,
+    HomeAssistantKey,
+    IndexedTrip,
+    LatestState,
+    ServerAlert,
+    ServiceState,
+    Settings,
+)
+from narahem.schemas import HomeAssistantKeyInput, HomeAssistantMembersInput, RingInput
+
+PREFIX = "nhha_"
+INTERNAL_HOSTS = "NARAHEM_INTERNAL_HOSTS"
+API = "/api/home-assistant/v1/"
+# A phone counts as driving while its latest fix is part of a trip and no older than this.
+DRIVING_SECONDS = 600
+PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
+
+
+def internal_hosts():
+    """Returns the extra host names (with port, if any) Home Assistant may use for API."""
+    return {h.strip().lower() for h in os.environ.get(INTERNAL_HOSTS, "").split(",") if h.strip()}
+
+
+def photo_bytes(photo):
+    """Returns (content type, bytes) from a profile photo's data URL, or None."""
+    if not isinstance(photo, str) or not photo.startswith("data:"):
+        return None
+    header, _, data = photo.partition(",")
+    kind = header[5:].split(";")[0]
+    if kind not in PHOTO_TYPES or ";base64" not in header:
+        return None
+    try:
+        return kind, base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+
+
+def install(
+    app,
+    *,
+    admin,
+    alert_memory,
+    cipher,
+    database,
+    member_name,
+    server_places,
+    store_command,
+    trip_endpoint_labels,
+    trip_processor,
+):
+    """Registers the Home Assistant routes: key management for the admin, and the API the
+    integration uses.
+    """
+
+    def household(db):
+        """Returns every active member with a name, as {account_id: name}."""
+        accounts = db.scalars(
+            select(Account)
+            .where(Account.status == "active", trusted_accounts())
+            .order_by(Account.username)
+        )
+        return {
+            account.id: name
+            for account in accounts
+            if (name := member_name(db, account.id, fallback=None))
+        }
+
+    def describe(key, names):
+        """Returns what the Admin settings card shows about a key."""
+        return {
+            "id": key.id,
+            "name": key.name,
+            "members": [m for m in json.loads(key.members) if m in names],
+            "created": key.created,
+            "last_used": key.last_used,
+        }
+
+    def status(db):
+        """Returns everything the Admin settings card shows."""
+        names = household(db)
+        keys = db.scalars(select(HomeAssistantKey).order_by(HomeAssistantKey.created))
+        return {
+            "address": app.state.public_url,
+            "members": [{"id": k, "name": v} for k, v in names.items()],
+            "keys": [describe(key, names) for key in keys],
+        }
+
+    def chosen(db, members):
+        """Returns the requested members, raising a 422 for anyone not in the household."""
+        names = household(db)
+        if any(m not in names for m in members):
+            raise HTTPException(422, "Choose members of this household")
+        return sorted(set(members))
+
+    @app.get("/api/home-assistant")
+    def home_assistant_status(auth=Depends(admin), db: Session = Depends(database)):
+        """Returns the household's members and the Home Assistant keys."""
+        return status(db)
+
+    @app.post("/api/home-assistant/keys")
+    def home_assistant_create(
+        body: HomeAssistantKeyInput, auth=Depends(admin), db: Session = Depends(database)
+    ):
+        """Makes a key and returns it once, with the card's new contents."""
+        token = PREFIX + secrets.token_urlsafe(32)
+        key = HomeAssistantKey(
+            id=secrets.token_hex(16),
+            account_id=auth[0].id,
+            name=body.name.strip() or "Home Assistant",
+            token=digest(token),
+            members=json.dumps(chosen(db, body.members)),
+            created=time.time(),
+        )
+        db.add(key)
+        audit(db, "home_assistant.created", auth[0].id, key.id)
+        db.commit()
+        return dict(status(db), key=token, key_id=key.id)
+
+    @app.put("/api/home-assistant/keys/{key_id}")
+    def home_assistant_members(
+        key_id: str,
+        body: HomeAssistantMembersInput,
+        auth=Depends(admin),
+        db: Session = Depends(database),
+    ):
+        """Changes the members a key may see. Home Assistant notices within 30 seconds."""
+        key = db.get(HomeAssistantKey, key_id)
+        if not key:
+            raise HTTPException(404, "That Home Assistant key no longer exists")
+        key.members = json.dumps(chosen(db, body.members))
+        audit(db, "home_assistant.members", auth[0].id, key.id)
+        db.commit()
+        return status(db)
+
+    @app.post("/api/home-assistant/keys/{key_id}/revoke")
+    def home_assistant_revoke(key_id: str, auth=Depends(admin), db: Session = Depends(database)):
+        """Ends a key straight away."""
+        key = db.get(HomeAssistantKey, key_id)
+        if not key:
+            raise HTTPException(404, "That Home Assistant key no longer exists")
+        db.delete(key)
+        audit(db, "home_assistant.revoked", auth[0].id, key_id)
+        db.commit()
+        return status(db)
+
+    def key_for(request: Request, db: Session = Depends(database)):
+        """Returns the key in the Authorization header, raising a 401 unless it is current and
+        its admin still is one.
+        """
+        header = request.headers.get("authorization", "")
+        if not header.startswith("Bearer " + PREFIX) or len(header) > 200:
+            raise HTTPException(401, "Home Assistant key required")
+        key = db.scalar(
+            select(HomeAssistantKey).where(HomeAssistantKey.token == digest(header[7:]))
+        )
+        owner = db.get(Account, key.account_id) if key else None
+        if not owner or owner.status != "active" or owner.role != "admin":
+            raise HTTPException(401, "Home Assistant key not accepted")
+        if time.time() - (key.last_used or 0) > 60:
+            key.last_used = time.time()
+            db.commit()
+        return key
+
+    def visible(db, key):
+        """Returns the members a key may see now, as {account_id: name}."""
+        names = household(db)
+        return {m: names[m] for m in json.loads(key.members) if m in names}
+
+    def location(db, account_id):
+        """Returns a member's phone and its latest shared location, decrypted: (None, None) when
+        there is none, and (phone, None) when the phone isn't sharing.
+        """
+        state = db.get(LatestState, ("location", account_id))
+        record = db.get(EncryptedRecord, state.record_id) if state else None
+        sender = db.get(ClientDevice, record.device_id) if record else None
+        if not sender or sender.status != "approved":
+            return None, None
+        if not sender.sharing:
+            return sender, None
+        try:
+            return sender, trip_processor.open_record(json.loads(record.envelope)["body"])
+        except (HTTPException, KeyError, ValueError):
+            return sender, None
+
+    def last_trip(db, account_id):
+        """Returns a member's latest finished trip, or None."""
+        row = db.scalar(
+            select(IndexedTrip)
+            .where(
+                IndexedTrip.account_id == account_id,
+                IndexedTrip.status.in_(("ready", "raw")),
+                IndexedTrip.encrypted_trip.is_not(None),
+            )
+            .order_by(IndexedTrip.ended_at.desc())
+            .limit(1)
+        )
+        if not row:
+            return None
+        trip = json.loads(cipher.decrypt(row.encrypted_trip.encode()))
+        labels = trip_endpoint_labels(db, [row], [trip]).get(row.event_id, {})
+        return {
+            "id": row.event_id,
+            "started_at": row.started_at,
+            "ended_at": row.ended_at,
+            "distance_m": trip.get("distance_m"),
+            "max_speed_mps": trip.get("max_speed_mps"),
+            "start": labels.get("start_label"),
+            "end": labels.get("end_label"),
+        }
+
+    def member(db, account_id, name, places, now):
+        """Returns everything Home Assistant shows about one member."""
+        sender, payload = location(db, account_id)
+        target, problem = server_ring.check(db, account_id)
+        result = {
+            "id": account_id,
+            "name": name,
+            "phone": None,
+            "sharing": bool(sender and payload),
+            "location": None,
+            "place": None,
+            "still_since": None,
+            "driving": False,
+            "last_trip": last_trip(db, account_id),
+        }
+        if target:
+            platform = json.loads(target.registration).get("platform")
+            result["phone"] = {"platform": platform, "can_ring": problem is None}
+        if not payload:
+            return result
+        data = payload["data"]
+        lat, lon = float(data["lat"]), float(data["lon"])
+        accuracy = float(data.get("accuracy") or 25)
+        place = household_alerts.match(lat, lon, places, accuracy)
+        captured = int(payload["captured_at"])
+        battery = data.get("battery_pct")
+        result["location"] = {
+            "lat": lat,
+            "lon": lon,
+            "accuracy": accuracy,
+            "captured_at": captured,
+            "speed_mps": data.get("speed_mps"),
+            "battery": battery if type(battery) in (int, float) else None,
+            "charging": data.get("charging") if isinstance(data.get("charging"), bool) else None,
+        }
+        result["place"] = {"id": place["id"], "name": place["name"]} if place else None
+        result["still_since"] = alert_memory(db, sender.id)[1].get("still_since")
+        result["driving"] = bool(data.get("trip_id")) and now - captured / 1000 < DRIVING_SECONDS
+        return result
+
+    def alerts(db, names):
+        """Returns the household alerts of the last day about these members, oldest first."""
+        rows = db.scalars(
+            select(ServerAlert)
+            .where(
+                ServerAlert.ready.is_(True),
+                ServerAlert.account_id.in_(list(names)),
+                ServerAlert.created > time.time() - DAY,
+            )
+            .order_by(ServerAlert.captured_at)
+        )
+        found = []
+        for row in rows:
+            alert = json.loads(cipher.decrypt(row.payload.encode()))
+            found.append(
+                {
+                    "id": row.id,
+                    "member": row.account_id,
+                    "kind": alert["kind"],
+                    "place": alert.get("place"),
+                    "at": row.captured_at,
+                    "distance_m": alert.get("distance_m"),
+                    "max_speed_mps": alert.get("max_speed_mps"),
+                    "text": household_alerts.render(names[row.account_id], alert),
+                }
+            )
+        return found
+
+    @app.get(API + "household")
+    def home_assistant_household(key=Depends(key_for), db: Session = Depends(database)):
+        """Returns the household, its saved places, the members this key may see and their
+        recent alerts.
+        """
+        names, now = visible(db, key), time.time()
+        places = server_places(db)
+        return {
+            "household": {
+                "id": db.get(ServiceState, 1).household_id,
+                "name": db.get(Settings, 1).household,
+                "address": app.state.public_url,
+            },
+            "key": {"id": key.id, "name": key.name},
+            "places": [{k: p[k] for k in ("id", "name", "lat", "lon", "radius")} for p in places],
+            "members": [member(db, a, n, places, now) for a, n in names.items()],
+            "alerts": alerts(db, names),
+        }
+
+    @app.get(API + "members/{account_id}/photo")
+    def home_assistant_photo(
+        account_id: str, key=Depends(key_for), db: Session = Depends(database)
+    ):
+        """Returns a member's profile photo."""
+        if account_id not in visible(db, key):
+            raise HTTPException(404, "No such member")
+        profile = db.get(LatestState, ("profile", account_id))
+        record = db.get(EncryptedRecord, profile.record_id) if profile else None
+        body = json.loads(record.envelope)["body"] if record else {}
+        photo = None
+        if body.get("server_box"):
+            try:
+                photo = photo_bytes(trip_processor.open_record(body)["data"].get("photo"))
+            except HTTPException:
+                photo = None
+        if not photo:
+            raise HTTPException(404, "No photo")
+        return Response(photo[1], media_type=photo[0])
+
+    @app.post(API + "members/{account_id}/ring")
+    def home_assistant_ring(
+        account_id: str,
+        body: RingInput,
+        background_tasks: BackgroundTasks,
+        key=Depends(key_for),
+        db: Session = Depends(database),
+    ):
+        """Rings a member's phone for up to 2 minutes."""
+        names = visible(db, key)
+        if account_id not in names:
+            raise HTTPException(404, "No such member")
+        problem = server_ring.ring(
+            app, db, account_id, key.account_id, store_command, background_tasks
+        )
+        if problem:
+            raise HTTPException(
+                409,
+                {
+                    "no_phone": f"{names[account_id]} doesn't have a phone set up",
+                    "turned_off": f"{names[account_id]}'s phone has Find my phone turned off",
+                    "not_set_up": "Phone enrollment isn't set up on this server yet",
+                }[problem],
+            )
+        audit(db, "home_assistant.ring", key.account_id, account_id)
+        db.commit()
+        return {"status": "ringing"}

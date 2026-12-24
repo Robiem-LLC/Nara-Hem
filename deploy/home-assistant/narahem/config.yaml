@@ -1,0 +1,27 @@
+# The Nära Hem server as a Home Assistant add-on. See DOCS.md, and docs/home-assistant.md for
+# the integration that shows the household in Home Assistant.
+name: Nära Hem
+version: '1.0.5'
+slug: narahem
+description: Self-hosted household location sharing, run by Home Assistant
+url: https://github.com/Robiem-LLC/Nara-Hem
+# The server image is only built for 64-bit Intel and AMD machines.
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# To tell Home Assistant where the server is, so the integration only needs a key.
+hassio_api: true
+discovery:
+  - narahem
+ports:
+  8080/tcp: 8080
+ports_description:
+  8080/tcp: Nära Hem. Put your HTTPS proxy or tunnel in front of it, not the internet.
+options:
+  public_url: ''
+  google_maps_api_key: ''
+schema:
+  public_url: url
+  google_maps_api_key: password?

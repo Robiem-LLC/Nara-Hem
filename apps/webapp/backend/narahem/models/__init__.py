@@ -20,6 +20,7 @@ from .devices import (
     RosterRevision,
 )
 from .find_phone import FindPhoneCapability, FindPhoneCommand
+from .home_assistant import HomeAssistantKey
 from .records import EncryptedRecord, LatestState, RecordRecipient
 from .server import AuditEntry, DiagnosticEntry, Outbox, Rate, ServiceState, Settings
 from .sessions import LoginSession, NativeRefreshSession, RetiredNativeRefresh
@@ -61,4 +62,5 @@ __all__ = [
     "PushDelivery",
     "FindPhoneCapability",
     "FindPhoneCommand",
+    "HomeAssistantKey",
 ]
