@@ -8,6 +8,7 @@ where everyone is.
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +28,17 @@ FOLDER = Path(__file__).parent / "frontend"
 REGISTERED = f"{DOMAIN}_panel"
 
 
-async def async_register(hass: HomeAssistant, version: str) -> None:
+def _fingerprint() -> str:
+    """A short hash of the page's script, so browsers fetch it again whenever it changes."""
+    return hashlib.sha256((FOLDER / "narahem-panel.js").read_bytes()).hexdigest()[:12]
+
+
+async def async_register(hass: HomeAssistant) -> None:
     """Adds the page and its websocket commands, once however many households there are."""
     if hass.data.get(REGISTERED):
         return
     hass.data[REGISTERED] = True
+    fingerprint = await hass.async_add_executor_job(_fingerprint)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(STATIC, str(FOLDER), cache_headers=False)]
     )
@@ -41,7 +48,7 @@ async def async_register(hass: HomeAssistant, version: str) -> None:
         webcomponent_name="narahem-panel",
         sidebar_title="Nära Hem",
         sidebar_icon="mdi:home-account",
-        module_url=f"{STATIC}/narahem-panel.js?v={version}",
+        module_url=f"{STATIC}/narahem-panel.js?v={fingerprint}",
         require_admin=True,
         config={"static": STATIC},
     )

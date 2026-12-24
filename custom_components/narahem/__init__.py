@@ -12,11 +12,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.loader import async_get_integration
 
 from . import panel
 from .api import NaraHemApi
-from .const import CONF_KEY, DOMAIN
+from .const import CONF_KEY
 from .coordinator import NaraHemCoordinator
 
 PLATFORMS = [
@@ -38,7 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NaraHemConfigEntry) -> b
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    await panel.async_register(hass, (await async_get_integration(hass, DOMAIN)).version)
+    await panel.async_register(hass)
     return True
 
 
