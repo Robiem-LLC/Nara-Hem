@@ -651,7 +651,7 @@ function homeAssistantCard(assistant, user) {
       const revoke = document.createElement('button');
       text.textContent = key.name;
       const seen = key.members.map((id) => names[id]).join(', ') || 'nobody';
-      const can = key.manage ? ' · can invite and remove members' : '';
+      const can = key.manage ? ' · can manage members, places and settings' : '';
       detail.textContent = `Sees ${seen}${can} · made ${when(key.created)} · last used ${when(key.last_used)}`;
       choices.className = 'links';
       choices.append(...memberChoices(assistant.members, key.members, `ha-${key.id}`));
@@ -660,7 +660,7 @@ function homeAssistantCard(assistant, user) {
       manageBox.type = 'checkbox';
       manageBox.checked = key.manage;
       manage.className = 'trip-preview-toggle';
-      manage.append(manageBox, ' Can invite and remove members');
+      manage.append(manageBox, ' Can manage members, places and settings');
       choices.append(manage);
       actions.className = 'links';
       save.className = 'secondary';

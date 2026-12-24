@@ -333,6 +333,36 @@ async def test_managing_members_passes_on_the_servers_answer(
     invite = next(c for c in aioclient_mock.mock_calls[before:] if c[0] == "POST")
     assert invite[2] == {"contact": "new@example.invalid"}
 
+    aioclient_mock.post(URL + API + "places", status=201, json={"id": "p" * 32})
+    aioclient_mock.post(URL + API + f"places/{'p' * 32}/delete", json={"id": "p" * 32})
+    before = len(aioclient_mock.mock_calls)
+    place = {"name": " Park ", "lat": "45.5", "lon": -122.6, "radius": 150}
+    await client.send_json_auto_id(
+        {"type": "narahem/save_place", "entry_id": entry.entry_id, **place}
+    )
+    assert (await client.receive_json())["result"] == {"id": "p" * 32}
+    sent = next(c for c in aioclient_mock.mock_calls[before:] if c[0] == "POST")
+    assert sent[2] == {"name": "Park", "lat": 45.5, "lon": -122.6, "radius": 150.0}
+    await client.send_json_auto_id(
+        {"type": "narahem/delete_place", "entry_id": entry.entry_id, "place_id": "p" * 32}
+    )
+    assert (await client.receive_json())["success"]
+
+    aioclient_mock.post(URL + API + "settings/retention", json={"days": 7})
+    await client.send_json_auto_id(
+        {
+            "type": "narahem/change_setting",
+            "entry_id": entry.entry_id,
+            "action": "retention",
+            "payload": {"days": 7},
+        }
+    )
+    assert (await client.receive_json())["result"] == {"days": 7}
+    await client.send_json_auto_id(
+        {"type": "narahem/change_setting", "entry_id": entry.entry_id, "action": "password"}
+    )
+    assert (await client.receive_json())["error"]["code"] == "invalid_format"
+
     await client.send_json_auto_id({"type": "narahem/household", "entry_id": "no-such-entry"})
     reply = await client.receive_json()
     assert reply["error"]["code"] == "not_found"

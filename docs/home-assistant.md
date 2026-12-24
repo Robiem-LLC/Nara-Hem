@@ -23,10 +23,17 @@ household much like Nära Hem's web app:
   their phone last checked in, whether they're driving and a **Ring** button.
 - **Trips:** pick a person and a range (today, 7 or 14 days, up to what the server keeps) to see
   each drive with where it started and ended, its distance, top speed and route on the map.
+- **Places:** the household's saved places, also drawn on the map. If the key may manage the
+  household (see below), you can **Add** a place by searching for an address or clicking the map,
+  change its name, center or radius, and **Delete** it.
 - **Members:** everyone in the household. If the key may manage members (see below), you can
   **Invite** by email or phone number, **Resend** an invitation, **Remove** someone, and choose who
   **shows in Home Assistant**. Invitations go out by Nära Hem's own email or text messages, and new
   phones still confirm with their code.
+- **Settings:** if the key may manage the household, the main Admin settings: **Email** (the mail
+  server, with a test email to the administrator), **Text messages** (the Textbelt key, its credit
+  and a test text), **Storage and history** (space used, and how many days locations and trips are
+  kept) and whether **push notifications** are working, with a test notification to your phones.
 
 The page uses the same map as Nära Hem's web app: Google Maps if the server has a Google Maps
 key, OpenStreetMap if it doesn't. A Google key limited to certain websites must also list your
@@ -36,11 +43,19 @@ page shows a Google map, Home Assistant tells other sites its address (never the
 Google needs to check those restrictions. Map views from Home Assistant count toward your Google
 Maps usage like the web app's.
 
-To manage members from Home Assistant, tick **Can invite and remove members** on the key in Nära
-Hem's Admin settings (it's off by default). Removing someone stops their sign-in and phones
-straight away. The next time an administrator opens Nära Hem in a browser, it offers to tidy the
-encryption list as well; the server can't sign that change on its own. Saved places, approving
-browsers and server settings such as email stay in Nära Hem's web app.
+To manage the household from Home Assistant, tick **Can manage members, places and settings** on
+the key in Nära Hem's Admin settings (it's off by default). That lets anyone who is an
+administrator in Home Assistant invite and remove members, change places, change the email and
+text message settings, and shorten how long history is kept, which deletes older locations and
+trips straight away. Removing someone stops their sign-in and phones straight away. The next time
+an administrator opens Nära Hem in a browser, it offers to tidy the encryption list as well; the
+server can't sign that change on its own. The administrator password, push setup and approving
+browsers stay in Nära Hem's web app.
+
+Places saved from Home Assistant are signed by the server's enrollment service (the identity it
+already uses to add phones) and encrypted for every device, like places saved in the web app.
+Phones and the web app read places from the server's copy, so they show them like any other. The
+administrator's browser must have opened Nära Hem once, which sets up that identity.
 
 Every alert is also fired on Home Assistant's event bus as `narahem_alert`, with `member`,
 `kind` (`arrived` or `left`), `place`, `text`, `distance_m` and `max_speed_mps`, for automations

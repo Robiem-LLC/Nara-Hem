@@ -6,8 +6,13 @@
 const TABS = [
   ['map', 'Map'],
   ['trips', 'Trips'],
+  ['places', 'Places'],
   ['members', 'Members'],
+  ['settings', 'Settings'],
 ];
+
+// Tabs with a map.
+const MAP_TABS = ['map', 'trips', 'places'];
 
 const RANGES = [
   [1, 'Today'],
@@ -65,6 +70,17 @@ const STYLE = `
   .avatar, .pin { position: relative; overflow: hidden; }
   .face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .empty { color: var(--secondary-text-color); padding: 20px; text-align: center; }
+  form.place { display: grid; gap: 8px; }
+  form.place input { font: inherit; padding: 6px 8px; }
+  form.place .row input { flex: 1; }
+  .card.on { outline: 2px solid var(--primary-color); }
+  .settings { display: grid; gap: 12px; max-width: 760px; }
+  .settings h3 { margin: 0 0 4px; font-size: 16px; }
+  .settings form { display: grid; gap: 8px; grid-template-columns: max-content 1fr; align-items: center; }
+  .settings form > .row, .settings form > p { grid-column: 1 / -1; margin: 0; }
+  .settings input, .settings select { font: inherit; padding: 6px 8px; }
+  .ok { color: var(--success-color, #43a047); }
+  .bad { color: var(--error-color, #db4437); }
 `;
 
 // The same dark style as Nära Hem's web app, used when Home Assistant is in dark mode.
@@ -101,6 +117,7 @@ const GOOGLE_DARK = [
 ];
 
 const ROUTE_COLOR = '#03a9f4';
+const PLACE_COLOR = '#ff9800';
 let leaflet = null;
 let googleLoad = null;
 let googleRefused = null;
@@ -210,6 +227,22 @@ function leafletMap(L, container, center) {
       if (on) line.bringToFront();
       return line;
     },
+    place(where, radius, label, on) {
+      const circle = L.circle(where, {
+        radius,
+        color: PLACE_COLOR,
+        weight: on ? 3 : 1,
+        fillOpacity: on ? 0.25 : 0.1,
+      }).addTo(map);
+      if (label) circle.bindTooltip(label);
+      return circle;
+    },
+    marker(where) {
+      return L.circleMarker(where, { radius: 6, color: PLACE_COLOR, fillOpacity: 1 }).addTo(map);
+    },
+    onClick(callback) {
+      map.on('click', (event) => callback([event.latlng.lat, event.latlng.lng]));
+    },
     fit(points, padding, maxZoom) {
       map.fitBounds(points, { padding: [padding, padding], maxZoom });
     },
@@ -301,6 +334,26 @@ function googleMap(maps, container, center, dark) {
         }),
       );
     },
+    place(where, radius, label, on) {
+      return removable(
+        new maps.Circle({
+          map,
+          center: at(where),
+          radius,
+          strokeColor: PLACE_COLOR,
+          strokeWeight: on ? 3 : 1,
+          fillColor: PLACE_COLOR,
+          fillOpacity: on ? 0.25 : 0.1,
+          clickable: false,
+        }),
+      );
+    },
+    marker(where) {
+      return removable(new maps.Marker({ map, position: at(where) }));
+    },
+    onClick(callback) {
+      map.addListener('click', (event) => callback([event.latLng.lat(), event.latLng.lng()]));
+    },
     fit(points, padding, maxZoom) {
       const bounds = new maps.LatLngBounds();
       for (const p of points) bounds.extend(at(p));
@@ -360,8 +413,12 @@ class NaraHemPanel extends HTMLElement {
   }
 
   connectedCallback() {
-    // The member list isn't redrawn on its own, so a half-typed invitation isn't lost.
-    this.timer = setInterval(() => this.refresh(this.view.tab !== 'members'), REFRESH_MS);
+    // The member list and a place being edited aren't redrawn on their own, so nothing
+    // half-typed is lost.
+    this.timer = setInterval(
+      () => this.refresh(MAP_TABS.includes(this.view.tab) && !this.draft),
+      REFRESH_MS,
+    );
     if (this.maps?.provider === 'google' && !this.googleFailed) {
       this.restoreReferrer ??= sendOrigin();
     }
@@ -404,6 +461,7 @@ class NaraHemPanel extends HTMLElement {
     this.shadowRoot.addEventListener('click', (event) => this.click(event));
     this.shadowRoot.addEventListener('change', (event) => this.change(event));
     this.shadowRoot.addEventListener('submit', (event) => this.submit(event));
+    this.shadowRoot.addEventListener('input', (event) => this.input(event));
     // Members without a photo still have a photo entity, whose picture fails to load.
     this.shadowRoot.addEventListener(
       'error',
@@ -479,12 +537,14 @@ class NaraHemPanel extends HTMLElement {
       menu.hass = this._hass;
       menu.narrow = this._narrow;
     }
-    if (this.view.tab !== 'members') this.drawMap();
+    if (MAP_TABS.includes(this.view.tab)) this.drawMap();
   }
 
   content() {
     if (this.view.tab === 'trips') return this.tripsView();
     if (this.view.tab === 'members') return this.membersView();
+    if (this.view.tab === 'places') return this.placesView();
+    if (this.view.tab === 'settings') return this.settingsView();
     const people = this.data.members.length
       ? this.data.members.map((m) => this.personCard(m)).join('')
       : '<div class="empty">Home Assistant doesn\'t see anyone yet. Pick who it shows on the ' +
@@ -565,12 +625,305 @@ class NaraHemPanel extends HTMLElement {
     );
   }
 
+  /** Metres or feet, as Home Assistant is set up, for a place's radius. */
+  radius(meters) {
+    return this.imperial ? `${Math.round(meters * 3.28084)} ft` : `${Math.round(meters)} m`;
+  }
+
+  placesView() {
+    const manage = this.data.manage;
+    const places = [...(this.data.places || [])].sort((a, b) => a.name.localeCompare(b.name));
+    const cards = places.map((p) => {
+      const actions = manage
+        ? `<div class="row"><button class="act" data-edit-place="${p.id}">Edit</button>` +
+          `<button class="act danger" data-delete-place="${p.id}">Delete</button></div>`
+        : '';
+      return (
+        `<div class="card${this.view.place === p.id ? ' on' : ''}" data-focus-place="${p.id}">` +
+        `<div class="row"><div><div class="name">${esc(p.name)}</div>` +
+        `<div class="sub">${this.radius(p.radius)} around the center</div></div>${actions}` +
+        '</div></div>'
+      );
+    });
+    let top;
+    if (this.draft) {
+      top = this.placeForm();
+    } else if (manage) {
+      top = '<div class="controls"><button class="act" data-add-place>Add a place</button></div>';
+    } else {
+      top =
+        '<div class="card">To add or change places from here, open Nära Hem\'s <b>Admin ' +
+        'settings → Home Assistant</b> and tick <b>Can manage members, places and settings</b> on this ' +
+        'key.</div>';
+    }
+    const list = cards.length ? cards.join('') : '<div class="empty">No saved places yet.</div>';
+    return (
+      `<div class="split"><div class="map card" id="map-slot"></div>` +
+      `<div class="list">${top}${list}</div></div>`
+    );
+  }
+
+  placeForm() {
+    const d = this.draft;
+    const unit = this.imperial ? 'feet' : 'metres';
+    const size = this.imperial ? Math.round(d.radius * 3.28084) : Math.round(d.radius);
+    const where =
+      d.lat == null
+        ? 'Search for an address, or click the map where the place is.'
+        : `Center ${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}. Click the map to move it.`;
+    return (
+      `<form class="card place" data-form="place">` +
+      `<div class="name">${d.id ? 'Edit place' : 'Add a place'}</div>` +
+      `<input name="name" required maxlength="80" placeholder="Name, like Home or School" ` +
+      `value="${esc(d.name)}" data-draft="name">` +
+      `<div class="row"><input name="address" placeholder="Street address or landmark">` +
+      `<button type="button" class="act" data-find-address>Find</button></div>` +
+      `<div class="sub" id="place-where">${esc(where)}</div>` +
+      `<label class="sub">Radius (${unit}) <input name="radius" type="number" min="1" ` +
+      `max="${this.imperial ? 32808 : 10000}" required value="${size}" data-draft="radius"></label>` +
+      `<div class="row"><button class="act">Save</button>` +
+      `<button type="button" class="act" data-cancel-place>Cancel</button></div></form>`
+    );
+  }
+
+  /** Redraws the place being edited and its center text, without redrawing the form. */
+  draftMoved() {
+    const where = this.shadowRoot.getElementById('place-where');
+    if (where && this.draft.lat != null) {
+      where.textContent =
+        `Center ${this.draft.lat.toFixed(5)}, ${this.draft.lon.toFixed(5)}. ` +
+        'Click the map to move it.';
+    }
+    this.drawMap();
+  }
+
+  savePlace() {
+    const d = this.draft;
+    if (d.lat == null) {
+      this.message = 'Search for an address or click the map to set where the place is.';
+      this.render();
+      return;
+    }
+    const place = {
+      name: d.name.trim(),
+      lat: Number(d.lat.toFixed(6)),
+      lon: Number(d.lon.toFixed(6)),
+      radius: Math.min(10000, Math.max(1, Math.round(d.radius))),
+    };
+    this.act(
+      async () => {
+        await this.ws('narahem/save_place', d.id ? { place_id: d.id, ...place } : place);
+        this.draft = null;
+      },
+      () => `${place.name} was saved. Phones get it on their next update.`,
+    );
+  }
+
+  /** Finds an address with Google when the map is Google's, else with OpenStreetMap. */
+  async findAddress() {
+    const query = this.shadowRoot.querySelector('form.place [name=address]')?.value.trim();
+    let found = null;
+    if (!query) return;
+    const where = this.shadowRoot.getElementById('place-where');
+    where.textContent = 'Searching…';
+    if (window.google?.maps?.Geocoder && this.maps?.provider === 'google' && !this.googleFailed) {
+      try {
+        const { results } = await new window.google.maps.Geocoder().geocode({ address: query });
+        const at = results[0]?.geometry.location;
+        if (at) found = [at.lat(), at.lng()];
+      } catch {
+        // The key may not allow geocoding; OpenStreetMap is tried next.
+      }
+    }
+    if (!found) {
+      try {
+        const url = new URL('https://nominatim.openstreetmap.org/search');
+        url.search = new URLSearchParams({ q: query, format: 'jsonv2', limit: '1' });
+        const response = await fetch(url, { referrerPolicy: 'strict-origin-when-cross-origin' });
+        const [first] = await response.json();
+        if (first) found = [Number(first.lat), Number(first.lon)];
+      } catch {
+        found = null;
+      }
+    }
+    if (!found) {
+      where.textContent = "Couldn't find that address. Try another, or click the map.";
+      return;
+    }
+    [this.draft.lat, this.draft.lon] = found;
+    this.draftFocus = true;
+    this.draftMoved();
+  }
+
+  settingsView() {
+    if (!this.data.manage) {
+      return (
+        '<div class="card">To change email, text message and storage settings from here, open ' +
+        "Nära Hem's <b>Admin settings → Home Assistant</b> and tick <b>Can manage members, " +
+        'places and settings</b> on this key.</div>'
+      );
+    }
+    if (!this.settings) {
+      this.loadSettings();
+      return '<div class="empty">Loading settings…</div>';
+    }
+    const { mail, texting, storage, push } = this.settings;
+    return (
+      `<div class="settings">${this.mailCard(mail)}${this.textCard(texting)}` +
+      `${this.storageCard(storage)}${this.pushCard(push)}` +
+      '<p class="sub">The administrator password, push setup and approving browsers stay in ' +
+      "Nära Hem's own Admin settings.</p></div>"
+    );
+  }
+
+  mailCard(mail) {
+    let status = '<span class="bad">Not set up. Invitations and codes can\'t be emailed.</span>';
+    if (mail.configured) {
+      status = mail.tested
+        ? '<span class="ok">Working: the last test email was sent.</span>'
+        : 'Saved, not tested yet. Send a test email.';
+    }
+    if (mail.pending) status += ` ${mail.pending} waiting to send.`;
+    const field = (name, label, value = '', extra = '') =>
+      `<label for="mail-${name}">${label}</label>` +
+      `<input id="mail-${name}" name="${name}" value="${esc(value)}" ${extra}>`;
+    const tls = mail.mode === 'tls';
+    return (
+      `<div class="card"><h3>Email</h3><p class="sub">${status}</p>` +
+      '<form data-form="mail">' +
+      field('sender', 'From address', mail.sender, 'type="email" required') +
+      field('host', 'Mail server', mail.host, 'required placeholder="smtp.example.com"') +
+      field('port', 'Port', mail.port || 587, 'type="number" min="1" max="65535" required') +
+      '<label for="mail-mode">Security</label><select id="mail-mode" name="mode">' +
+      `<option value="starttls"${tls ? '' : ' selected'}>STARTTLS (usually port 587)</option>` +
+      `<option value="tls"${tls ? ' selected' : ''}>TLS (usually port 465)</option></select>` +
+      field('username', 'Username', mail.username) +
+      field(
+        'password',
+        'Password',
+        '',
+        `type="password" autocomplete="new-password"${
+          mail.configured ? ' placeholder="Leave blank to keep the saved one"' : ''
+        }`,
+      ) +
+      '<div class="row"><button class="act">Save</button>' +
+      (mail.configured
+        ? '<button type="button" class="act" data-setting="mail_test">Send a test email</button>'
+        : '') +
+      '</div></form></div>'
+    );
+  }
+
+  textCard(t) {
+    let status = 'Off. Invitations by phone number need text messages.';
+    if (t.enabled) {
+      status = `<span class="ok">On</span>, with ${esc(t.provider)} key ${esc(t.key_hint || '')}`;
+      if (t.quota != null) status += ` · ${t.quota} texts left`;
+    }
+    if (t.error) status += ` <span class="bad">${esc(t.error)}</span>`;
+    const fromServer = t.source === 'environment';
+    const key = fromServer
+      ? '<p class="sub">The key comes from the server\'s settings, so it can\'t be changed here.</p>'
+      : '<label for="text-key">Textbelt key</label>' +
+        '<input id="text-key" name="key" type="password" autocomplete="off" required ' +
+        `placeholder="${t.enabled ? 'A new key replaces the saved one' : 'Paste your key'}">` +
+        '<div class="row"><button class="act">Save key</button>' +
+        (t.enabled
+          ? '<button type="button" class="act" data-setting="texting_check">Check credit</button>' +
+            '<button type="button" class="act danger" data-text-off>Turn off</button>'
+          : '') +
+        '</div>';
+    const test = t.enabled
+      ? '<form data-form="text-test"><label for="text-phone">Test number</label>' +
+        '<input id="text-phone" name="phone" type="tel" required placeholder="+1 555 123 4567">' +
+        '<div class="row"><button class="act">Send a test text</button></div>' +
+        `<p class="sub"><label><input type="checkbox" data-text-links${
+          t.links_allowed ? ' checked' : ''
+        }> Textbelt has approved this server's address, so texts can name it plainly ` +
+        `(${esc(t.texted_address)})</label></p></form>`
+      : '';
+    return (
+      `<div class="card"><h3>Text messages</h3><p class="sub">${status}</p>` +
+      `<form data-form="texting">${key}</form>${test}</div>`
+    );
+  }
+
+  storageCard(st) {
+    const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+    const days = Array.from({ length: 14 }, (_, i) => i + 1)
+      .map(
+        (d) =>
+          `<option value="${d}"${d === st.retention_days ? ' selected' : ''}>` +
+          `${d} day${d === 1 ? '' : 's'}</option>`,
+      )
+      .join('');
+    const cleaned = st.last_cleanup ? ` Last cleanup ${ago(st.last_cleanup * 1000)}.` : '';
+    return (
+      '<div class="card"><h3>Storage and history</h3>' +
+      `<p class="sub">${st.records} encrypted records use ${mb(st.bytes)} of ` +
+      `${mb(st.quota_bytes)}.${cleaned} Places and profiles are kept until they're changed.</p>` +
+      '<form data-form="retention"><label for="retention">Keep locations and trips for</label>' +
+      `<select id="retention" name="days">${days}</select>` +
+      '<div class="row"><button class="act">Save</button></div></form></div>'
+    );
+  }
+
+  pushCard(push) {
+    const relays = push.relays
+      .map(
+        (r) =>
+          `${esc(r.name)}: ${
+            r.registered
+              ? '<span class="ok">connected</span>'
+              : `<span class="bad">not connected</span>${
+                  r.last_error ? ' (' + esc(r.last_error) + ')' : ''
+                }`
+          }`,
+      )
+      .join(' · ');
+    const working = push.relays.every((r) => r.registered) && push.registered > 0;
+    return (
+      '<div class="card"><h3>Push notifications</h3>' +
+      `<p class="sub">${
+        working ? '<span class="ok">Working.</span> ' : ''
+      }${relays || 'No push relays set up.'}</p>` +
+      `<p class="sub">${push.registered} of ${push.devices} phones and browsers can get ` +
+      'notifications.</p><div class="row"><button class="act" data-setting="push_test">' +
+      'Send a test notification to my phones</button></div></div>'
+    );
+  }
+
+  async loadSettings() {
+    try {
+      this.settings = await this.ws('narahem/settings');
+    } catch (error) {
+      this.settings = null;
+      this.message = error.message;
+      this.view.tab = 'map';
+    }
+    this.render();
+  }
+
+  /** Changes or tests a setting, then shows the server's answer and the settings again. */
+  async setting(action, payload, done) {
+    this.message = 'Working…';
+    this.render();
+    try {
+      const result = await this.ws('narahem/change_setting', { action, payload });
+      this.message = done(result);
+    } catch (error) {
+      this.message = error.message;
+    }
+    this.settings = null;
+    this.render();
+  }
+
   membersView() {
     if (!this.data.manage) {
       return (
         '<div class="card">Home Assistant can show members but not manage them. To invite ' +
         "and remove members from here, open Nära Hem's <b>Admin settings → Home Assistant</b> " +
-        'and tick <b>Can invite and remove members</b> on this key.</div>'
+        'and tick <b>Can manage members, places and settings</b> on this key.</div>'
       );
     }
     if (!this.accounts) {
@@ -660,7 +1013,37 @@ class NaraHemPanel extends HTMLElement {
     for (const layer of this.layers) layer.remove();
     this.layers = [];
     if (this.view.tab === 'trips') this.drawTrips();
+    else if (this.view.tab === 'places') this.drawPlaces();
     else this.drawPeople();
+  }
+
+  drawPlaces() {
+    const points = [];
+    for (const p of this.data.places || []) {
+      if (p.id === this.draft?.id) continue;
+      const on = p.id === this.view.place;
+      this.layers.push(this.map.place([p.lat, p.lon], p.radius, p.name, on));
+      points.push([p.lat, p.lon]);
+    }
+    const d = this.draft;
+    if (d?.lat != null) {
+      this.layers.push(this.map.place([d.lat, d.lon], d.radius, d.name, true));
+      this.layers.push(this.map.marker([d.lat, d.lon]));
+      if (this.draftFocus) {
+        this.map.focus([d.lat, d.lon], 16);
+        this.draftFocus = false;
+      }
+    } else if (points.length && !this.fitted) {
+      this.map.fit(points, 60, 16);
+      this.fitted = true;
+    }
+  }
+
+  /** A click on the map moves the place being edited there. */
+  mapClicked(where) {
+    if (this.view.tab !== 'places' || !this.draft) return;
+    [this.draft.lat, this.draft.lon] = where;
+    this.draftMoved();
   }
 
   /** Makes the map: Google Maps if the server has a key and Google accepts it, else OpenStreetMap. */
@@ -675,6 +1058,7 @@ class NaraHemPanel extends HTMLElement {
         if (container !== this.mapElement) return null;
         if (!this.googleFailed) {
           this.map = googleMap(maps, container, center, this._hass.themes?.darkMode);
+          this.map.onClick((where) => this.mapClicked(where));
           return this.map;
         }
       } catch (error) {
@@ -685,6 +1069,7 @@ class NaraHemPanel extends HTMLElement {
     const L = await loadLeaflet(this.base);
     if (container !== this.mapElement) return null;
     this.map = leafletMap(L, container, center);
+    this.map.onClick((where) => this.mapClicked(where));
     return this.map;
   }
 
@@ -712,6 +1097,9 @@ class NaraHemPanel extends HTMLElement {
 
   drawPeople() {
     const points = [];
+    for (const p of this.data.places || []) {
+      this.layers.push(this.map.place([p.lat, p.lon], p.radius, p.name, false));
+    }
     for (const m of this.data.members) {
       if (!m.location) continue;
       const where = [m.location.lat, m.location.lon];
@@ -754,6 +1142,7 @@ class NaraHemPanel extends HTMLElement {
   }
 
   click(event) {
+    if (this.placeClick(event) || this.settingClick(event)) return;
     const target = event.target.closest(
       '[data-tab],[data-ring],[data-trip],[data-resend],[data-revoke],[data-focus]',
     );
@@ -762,8 +1151,11 @@ class NaraHemPanel extends HTMLElement {
     if (tab) {
       this.view.tab = tab;
       this.message = '';
+      this.draft = null;
+      this.view.place = null;
       this.fitted = false;
       if (tab === 'members') this.accounts = null;
+      if (tab === 'settings') this.settings = null;
       this.render();
     } else if (ring) {
       const name = this.member(ring)?.name;
@@ -798,7 +1190,89 @@ class NaraHemPanel extends HTMLElement {
     }
   }
 
+  /** Handles the Places tab's buttons. Returns true if the click was one of them. */
+  /** Handles the Settings tab's buttons. Returns true if the click was one of them. */
+  settingClick(event) {
+    const target = event.target.closest('[data-setting],[data-text-off]');
+    if (!target) return false;
+    const action = target.dataset.setting;
+    if (action === 'mail_test') {
+      this.setting(action, {}, () => "Test email sent to the administrator's address.");
+    } else if (action === 'texting_check') {
+      this.setting(action, {}, () => 'Checked with Textbelt.');
+    } else if (action === 'push_test') {
+      this.setting(action, {}, (r) =>
+        r.sent
+          ? `Test notification sent to ${r.sent} of your phones.`
+          : 'No phone of yours can get notifications yet.',
+      );
+    } else if ('textOff' in target.dataset) {
+      if (!confirm('Turn off text messages? Invitations by phone number stop working.')) {
+        return true;
+      }
+      this.setting('texting', { key: '' }, () => 'Text messages are off.');
+    }
+    return true;
+  }
+
+  placeClick(event) {
+    const target = event.target.closest(
+      '[data-add-place],[data-edit-place],[data-delete-place],[data-cancel-place],' +
+        '[data-find-address],[data-focus-place]',
+    );
+    if (!target) return false;
+    const d = target.dataset;
+    const place = (id) => this.data.places?.find((p) => p.id === id);
+    if ('addPlace' in d) {
+      this.draft = { name: '', lat: null, lon: null, radius: 100 };
+      this.view.place = null;
+      this.render();
+    } else if (d.editPlace) {
+      const p = place(d.editPlace);
+      if (p) this.draft = { ...p };
+      this.view.place = d.editPlace;
+      this.draftFocus = true;
+      this.render();
+    } else if (d.deletePlace) {
+      const name = place(d.deletePlace)?.name || 'this place';
+      if (!confirm(`Delete ${name}? Alerts for it stop too.`)) return true;
+      this.act(
+        () => this.ws('narahem/delete_place', { place_id: d.deletePlace }),
+        () => `${name} was deleted.`,
+      );
+    } else if ('cancelPlace' in d) {
+      this.draft = null;
+      this.render();
+    } else if ('findAddress' in d) {
+      this.findAddress();
+    } else if (d.focusPlace && !this.draft && !event.target.closest('button')) {
+      const p = place(d.focusPlace);
+      this.view.place = d.focusPlace;
+      this.render();
+      if (p && this.map) this.map.focus([p.lat, p.lon], 16);
+    }
+    return true;
+  }
+
+  /** Keeps the place being edited up to date as its name and radius are typed. */
+  input(event) {
+    const field = event.target.dataset.draft;
+    if (!field || !this.draft) return;
+    if (field === 'name') this.draft.name = event.target.value;
+    if (field === 'radius') {
+      const value = Number(event.target.value);
+      if (value > 0) {
+        this.draft.radius = this.imperial ? value / 3.28084 : value;
+        this.drawMap();
+      }
+    }
+  }
+
   change(event) {
+    if ('textLinks' in event.target.dataset) {
+      this.setting('texting_links', { allowed: event.target.checked }, () => 'Saved.');
+      return;
+    }
     const { change, show } = event.target.dataset;
     if (change === 'entry') {
       this.entry = event.target.value;
@@ -806,6 +1280,7 @@ class NaraHemPanel extends HTMLElement {
       // Another household may be on another server, with another map.
       this.maps = null;
       this.googleFailed = false;
+      this.draft = null;
       this.resetMap();
       this.accounts = null;
       this.refresh();
@@ -828,6 +1303,39 @@ class NaraHemPanel extends HTMLElement {
 
   submit(event) {
     event.preventDefault();
+    const form = Object.fromEntries(new FormData(event.target));
+    const kind = event.target.dataset.form;
+    if (kind === 'mail') {
+      const mail = { ...form, port: Number(form.port) };
+      if (!mail.password) delete mail.password;
+      this.setting('mail', mail, () => 'Email settings saved. Send a test email to check them.');
+      return;
+    }
+    if (kind === 'texting') {
+      this.setting('texting', { key: form.key.trim() }, (r) =>
+        r.error ? `Saved, but Textbelt said: ${r.error}` : 'Text message key saved.',
+      );
+      return;
+    }
+    if (kind === 'text-test') {
+      this.setting('texting_test', { phone: form.phone }, () => `Test text sent to ${form.phone}.`);
+      return;
+    }
+    if (kind === 'retention') {
+      const days = Number(form.days);
+      if (
+        days < this.settings.storage.retention_days &&
+        !confirm(`Keep only ${days} days? Older locations and trips are deleted now.`)
+      ) {
+        return;
+      }
+      this.setting('retention', { days }, () => `Locations and trips are now kept ${days} days.`);
+      return;
+    }
+    if (event.target.dataset.form === 'place') {
+      this.savePlace();
+      return;
+    }
     if (event.target.dataset.form !== 'invite') return;
     const contact = new FormData(event.target).get('contact').trim();
     this.act(

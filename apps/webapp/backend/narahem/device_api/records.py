@@ -33,6 +33,9 @@ from narahem.schemas import (
 from narahem.trip_processing import meters, normalize_points
 from narahem.zones import zone_name
 
+# The enrollment service's device ID (mobile_enrollment.SERVICE_ID, which imports the app).
+SERVICE_DEVICE = "0" * 32
+
 # A trip that sets off within this distance of where the previous one ended starts there.
 ANCHOR_METERS = 250
 
@@ -246,6 +249,12 @@ def install(
         db: Session = Depends(database),
     ):
         """Validates a signed, encrypted record from a device and stores it."""
+        return accept(db, device, body, request.headers.get("x-places-state", ""))
+
+    def accept(db, device, body, places_state):
+        """Checks a signed record from the device and stores it. The server's own place records
+        for Home Assistant (home_assistant.py) come through here too, with the same checks.
+        """
         # Lock the household row so a roster change can't race this upload.
         state = db.execute(
             select(ServiceState).where(ServiceState.id == 1).with_for_update()
@@ -266,7 +275,7 @@ def install(
             return {"id": existing.id, "duplicate": True}
         if value["kind"] == "place":
             token, _ = places_manifest(db)
-            if not hmac.compare_digest(request.headers.get("x-places-state", ""), token):
+            if not hmac.compare_digest(places_state, token):
                 raise HTTPException(
                     409, "Shared places changed; refresh with a current client before saving"
                 )
@@ -312,9 +321,14 @@ def install(
             db.add(RecordRecipient(record_id=record.id, device_id=recipient))
         if value["kind"] in ("location", "place", "profile"):
             update_latest(db, value, record, latest_state)
-        device.last_sequence, device.seen = value["sequence"], now
+        device.last_sequence = value["sequence"]
+        if device.id != SERVICE_DEVICE:
+            # The enrollment service isn't a phone: its places don't make its admin look online.
+            device.seen = now
         db.commit()
         return {"id": record.id, "duplicate": False}
+
+    app.state.accept_record = accept
 
     @app.post("/api/records/batch", status_code=201)
     def ingest_batch(

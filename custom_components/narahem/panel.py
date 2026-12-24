@@ -27,6 +27,25 @@ STATIC = "/narahem_frontend"
 FOLDER = Path(__file__).parent / "frontend"
 REGISTERED = f"{DOMAIN}_panel"
 
+PLACE = {
+    vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=80)),
+    vol.Required("lat"): vol.All(vol.Coerce(float), vol.Range(min=-90, max=90)),
+    vol.Required("lon"): vol.All(vol.Coerce(float), vol.Range(min=-180, max=180)),
+    vol.Required("radius"): vol.All(vol.Coerce(float), vol.Range(min=1, max=10000)),
+}
+
+# The settings the page may change or test; the server checks each one again.
+SETTINGS = (
+    "mail",
+    "mail_test",
+    "texting",
+    "texting_links",
+    "texting_check",
+    "texting_test",
+    "retention",
+    "push_test",
+)
+
 
 def _fingerprint() -> str:
     """A short hash of the page's script, so browsers fetch it again whenever it changes."""
@@ -63,6 +82,10 @@ async def async_register(hass: HomeAssistant) -> None:
         resend,
         revoke,
         ring,
+        save_place,
+        delete_place,
+        settings,
+        change_setting,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -197,7 +220,8 @@ def _then_refresh(call):
 
     async def work(coordinator):
         result = await call(coordinator)
-        await coordinator.async_request_refresh()
+        # Not the debounced refresh, which can wait 10 seconds: the page reads it right after.
+        await coordinator.async_refresh()
         return result
 
     return work
@@ -276,3 +300,74 @@ async def ring(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
         return {"ringing": True}
 
     await _run(hass, connection, msg, work)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "narahem/save_place",
+        vol.Required("entry_id"): str,
+        vol.Optional("place_id"): str,
+        **PLACE,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def save_place(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Adds a saved place, or changes one when place_id is given."""
+    place = {key: msg[key] for key in ("name", "lat", "lon", "radius")}
+
+    async def work(coordinator):
+        if "place_id" in msg:
+            return await coordinator.api.change_place(msg["place_id"], place)
+        return await coordinator.api.add_place(place)
+
+    await _run(hass, connection, msg, _then_refresh(work))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "narahem/delete_place",
+        vol.Required("entry_id"): str,
+        vol.Required("place_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def delete_place(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Deletes a saved place."""
+    await _run(
+        hass,
+        connection,
+        msg,
+        _then_refresh(lambda coordinator: coordinator.api.delete_place(msg["place_id"])),
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "narahem/settings", vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def settings(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Returns the household's email, text message, storage and push settings."""
+    await _run(hass, connection, msg, lambda coordinator: coordinator.api.settings())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "narahem/change_setting",
+        vol.Required("entry_id"): str,
+        vol.Required("action"): vol.In(SETTINGS),
+        vol.Optional("payload", default={}): dict,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def change_setting(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Changes or tests one setting."""
+    await _run(
+        hass,
+        connection,
+        msg,
+        lambda coordinator: coordinator.api.change_setting(msg["action"], msg["payload"]),
+    )

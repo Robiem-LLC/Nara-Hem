@@ -29,6 +29,7 @@ from .home_assistant import (
     HomeAssistantKeyChange,
     HomeAssistantKeyInput,
     HomeAssistantMembersInput,
+    HomeAssistantPlaceInput,
     RingInput,
 )
 from .records import AudienceInput, Recipient, RecordBody, RecordInput, RetentionInput, SharingInput
@@ -65,6 +66,7 @@ __all__ = [
     "FindCommandInput",
     "FindReportInput",
     "HomeAssistantInviteInput",
+    "HomeAssistantPlaceInput",
     "HomeAssistantKeyChange",
     "HomeAssistantKeyInput",
     "HomeAssistantMembersInput",

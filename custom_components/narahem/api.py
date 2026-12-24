@@ -113,3 +113,23 @@ class NaraHemApi:
     async def revoke(self, account: str) -> dict[str, Any]:
         """Revokes a member: their sign-in and phones stop at once."""
         return await self._json("POST", f"accounts/{account}/revoke", json={})
+
+    async def add_place(self, place: dict[str, Any]) -> dict[str, Any]:
+        """Adds a saved place: name, lat, lon and radius in metres."""
+        return await self._json("POST", "places", json=place)
+
+    async def change_place(self, place_id: str, place: dict[str, Any]) -> dict[str, Any]:
+        """Changes a saved place's name, center or radius."""
+        return await self._json("PUT", f"places/{place_id}", json=place)
+
+    async def delete_place(self, place_id: str) -> dict[str, Any]:
+        """Deletes a saved place."""
+        return await self._json("POST", f"places/{place_id}/delete", json={})
+
+    async def settings(self) -> dict[str, Any]:
+        """Returns the email, text message, storage and push settings, without secrets."""
+        return await self._json("GET", "settings")
+
+    async def change_setting(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Changes or tests one setting, such as "mail" or "retention"."""
+        return await self._json("POST", f"settings/{action}", json=payload)

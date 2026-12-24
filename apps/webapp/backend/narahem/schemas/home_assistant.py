@@ -37,3 +37,12 @@ class HomeAssistantInviteInput(Input):
     """Someone Home Assistant invites: an email address or phone number."""
 
     contact: str = Field(min_length=3, max_length=254)
+
+
+class HomeAssistantPlaceInput(Input):
+    """A saved place Home Assistant adds or changes: its name, center and radius in metres."""
+
+    name: str = Field(min_length=1, max_length=80)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    radius: float = Field(ge=1, le=10000)

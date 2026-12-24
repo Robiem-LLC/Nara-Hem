@@ -20,18 +20,22 @@ lists such names; they're accepted for /api/home-assistant/v1/ only.
 
 import base64
 import binascii
+import inspect
 import json
 import os
 import secrets
 import time
+from typing import Annotated
 
-from fastapi import BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Body, Depends, HTTPException, Request, Response
+from nacl.public import PublicKey, SealedBox
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from narahem import household_alerts, server_ring
 from narahem.app import account_trusted, digest, trusted_accounts
-from narahem.data_service import DAY, audit
+from narahem.data_service import DAY, audit, canonical
 from narahem.models import (
     Account,
     ClientDevice,
@@ -48,8 +52,11 @@ from narahem.schemas import (
     HomeAssistantKeyChange,
     HomeAssistantKeyInput,
     HomeAssistantMembersInput,
+    HomeAssistantPlaceInput,
+    RecordInput,
     RingInput,
 )
+from narahem.trip_processing import meters
 
 PREFIX = "nhha_"
 INTERNAL_HOSTS = "NARAHEM_INTERNAL_HOSTS"
@@ -58,6 +65,22 @@ API = "/api/home-assistant/v1/"
 DRIVING_SECONDS = 600
 PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
 # Trips Home Assistant may ask for at once, and the most points sent for each route.
+# The enrollment service's device, which signs the places Home Assistant saves.
+SERVICE_DEVICE = "0" * 32
+
+# The Admin settings Home Assistant may change, by the name it uses: the web app's own route for
+# each, so the checks are the same. The admin password and push setup stay in the web app.
+SETTINGS = {
+    "mail": ("PUT", "/api/mail"),
+    "mail_test": ("POST", "/api/mail/test"),
+    "texting": ("PUT", "/api/texting"),
+    "texting_links": ("PUT", "/api/texting/links"),
+    "texting_check": ("POST", "/api/texting/check"),
+    "texting_test": ("POST", "/api/texting/test"),
+    "retention": ("PUT", "/api/storage/retention"),
+    "push_test": ("POST", "/api/push/test"),
+}
+
 TRIP_LIMIT = 200
 ROUTE_POINTS = 300
 
@@ -65,6 +88,13 @@ ROUTE_POINTS = 300
 def internal_hosts():
     """Returns the extra host names (with port, if any) Home Assistant may use for API."""
     return {h.strip().lower() for h in os.environ.get(INTERNAL_HOSTS, "").split(",") if h.strip()}
+
+
+def seal(public_key, data):
+    """Encrypts data so only the holder of the base64 public key can open it."""
+    return base64.b64encode(
+        SealedBox(PublicKey(base64.b64decode(public_key))).encrypt(data)
+    ).decode()
 
 
 def photo_bytes(photo):
@@ -84,12 +114,14 @@ def photo_bytes(photo):
 def install(
     app,
     *,
+    active_devices,
     admin,
     alert_memory,
     cipher,
     database,
     maps_key,
     member_name,
+    places_manifest,
     server_places,
     store_command,
     trip_endpoint_labels,
@@ -442,14 +474,166 @@ def install(
         }
 
     def manager(key=Depends(key_for)):
-        """Returns the key, raising a 403 unless the admin let it manage members."""
+        """Returns the key, raising a 403 unless the admin let it manage the household."""
         if not key.manage:
             raise HTTPException(
                 403,
-                "This key can't manage members. In Nära Hem's Admin settings, tick \"Also let "
-                'Home Assistant invite and remove members" on the key.',
+                "This key can't manage the household. In Nära Hem's Admin settings, tick "
+                '"Can manage members, places and settings" on the key.',
             )
         return key
+
+    def save_place(db, key, place_id, data, operation="upsert"):
+        """Saves a place as a record signed by the server's enrollment service, encrypted for
+        every device like the web app's, and checked by the same code as theirs. Phones and the
+        web app read places from the server's copy, so they show it like any other.
+        """
+        service = db.get(ClientDevice, SERVICE_DEVICE)
+        if service is None or service.status != "approved":
+            raise HTTPException(
+                409,
+                "Open Nära Hem in the administrator's browser once, so the server can save places.",
+            )
+        state = db.get(ServiceState, 1)
+        latest = db.get(LatestState, ("place", place_id))
+        token, _ = places_manifest(db)
+        body = {
+            "domain": "narahem.record.v1",
+            "household": state.household_id,
+            "revision": state.revision,
+            "id": secrets.token_hex(16),
+            "sender": service.id,
+            "sequence": service.last_sequence + 1,
+            "kind": "place",
+            "entity_id": place_id,
+            "operation": operation,
+            "replaces": latest.record_id if latest else None,
+            "captured_at": int(time.time() * 1000),
+        }
+        sealed = canonical(dict(body, domain="narahem.payload.v1", data=data))
+        body["recipients"] = [
+            {
+                "device_id": device.id,
+                "box": seal(device.box_key, sealed),
+            }
+            for device in active_devices(db)
+        ]
+        body["server_box"] = seal(trip_processor.public_key, sealed)
+        signature = app.state.enrollment_signer.sign(canonical(body)).signature
+        record = RecordInput.model_validate(
+            {"body": body, "signature": base64.b64encode(signature).decode()}
+        )
+        app.state.accept_record(db, service, record, token)
+        audit(db, f"home_assistant.place_{operation}", key.account_id, place_id)
+        db.commit()
+
+    def overlapping(db, place_id, body):
+        """Returns the name of another place whose area overlaps this one, or None."""
+        for other in server_places(db):
+            if other["id"] != place_id and meters(other, body.model_dump()) < (
+                body.radius + other["radius"]
+            ):
+                return other["name"]
+        return None
+
+    @app.post(API + "places", status_code=201)
+    def home_assistant_add_place(
+        body: HomeAssistantPlaceInput, key=Depends(manager), db: Session = Depends(database)
+    ):
+        """Adds a saved place."""
+        place_id = secrets.token_hex(16)
+        if other := overlapping(db, place_id, body):
+            raise HTTPException(409, f"This area overlaps {other}. Move it or make it smaller.")
+        save_place(db, key, place_id, body.model_dump())
+        return {"id": place_id}
+
+    @app.put(API + "places/{place_id}")
+    def home_assistant_change_place(
+        place_id: str,
+        body: HomeAssistantPlaceInput,
+        key=Depends(manager),
+        db: Session = Depends(database),
+    ):
+        """Changes a saved place's name, center or radius, keeping its alert settings."""
+        current = next((p for p in server_places(db) if p["id"] == place_id), None)
+        if current is None:
+            raise HTTPException(404, "That place doesn't exist any more")
+        if other := overlapping(db, place_id, body):
+            raise HTTPException(409, f"This area overlaps {other}. Move it or make it smaller.")
+        latest = db.get(LatestState, ("place", place_id))
+        record = db.get(EncryptedRecord, latest.record_id)
+        data = trip_processor.open_record(json.loads(record.envelope)["body"])["data"]
+        save_place(db, key, place_id, {**data, **body.model_dump()})
+        return {"id": place_id}
+
+    @app.post(API + "places/{place_id}/delete")
+    def home_assistant_delete_place(
+        place_id: str, body: RingInput, key=Depends(manager), db: Session = Depends(database)
+    ):
+        """Deletes a saved place."""
+        if not any(p["id"] == place_id for p in server_places(db)):
+            raise HTTPException(404, "That place doesn't exist any more")
+        save_place(db, key, place_id, {}, "delete")
+        return {"id": place_id}
+
+    def as_admin(method, path, key, db, request=None, payload=None):
+        """Calls one of the web app's admin routes as the key's admin, with the same checks."""
+        route = next(
+            r
+            for r in app.routes
+            if getattr(r, "path", None) == path and method in getattr(r, "methods", ())
+        )
+        arguments = {}
+        for name, parameter in inspect.signature(route.endpoint).parameters.items():
+            if name == "auth":
+                arguments[name] = (db.get(Account, key.account_id), None)
+            elif name == "db":
+                arguments[name] = db
+            elif name == "request":
+                arguments[name] = request
+            elif name == "body":
+                try:
+                    arguments[name] = parameter.annotation.model_validate(payload or {})
+                except ValidationError as error:
+                    raise HTTPException(422, error.errors()[0]["msg"]) from error
+        return route.endpoint(**arguments)
+
+    @app.get(API + "settings")
+    def home_assistant_settings(key=Depends(manager), db: Session = Depends(database)):
+        """Returns email, text message, storage and push settings, without passwords or keys."""
+        devices = as_admin("GET", "/api/push/status", key, db)["devices"]
+        overview = as_admin("GET", "/api/admin", key, db)
+        return {
+            "mail": {
+                **as_admin("GET", "/api/mail", key, db),
+                "tested": overview["mail_tested"],
+                "pending": overview["pending_mail"],
+            },
+            "texting": as_admin("GET", "/api/texting", key, db),
+            "storage": as_admin("GET", "/api/storage", key, db),
+            "push": {
+                "relays": as_admin("GET", "/api/push/relays", key, db)["relays"],
+                "devices": len(devices),
+                "registered": sum(1 for d in devices if d["registered"]),
+            },
+        }
+
+    @app.post(API + "settings/{action}")
+    def home_assistant_change_setting(
+        action: str,
+        request: Request,
+        payload: Annotated[dict | None, Body()] = None,
+        key=Depends(manager),
+        db: Session = Depends(database),
+    ):
+        """Changes or tests one setting, as the web app's Admin settings would."""
+        if action not in SETTINGS:
+            raise HTTPException(404, "Home Assistant can't change that setting")
+        method, path = SETTINGS[action]
+        result = as_admin(method, path, key, db, request, payload)
+        audit(db, f"home_assistant.settings.{action}", key.account_id)
+        db.commit()
+        return result
 
     @app.get(API + "accounts")
     def home_assistant_accounts(key=Depends(manager), db: Session = Depends(database)):

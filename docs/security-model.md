@@ -20,8 +20,10 @@ What this means:
   - Map tile providers see the regions viewed in the apps and the web app.
   - If you make a Home Assistant key, that Home Assistant server gets the location, place,
     battery, latest trip and alerts of the members you ticked, every 30 seconds, and can ring
-    their phones. Anyone who can use your Home Assistant can see them. Revoke the key in Admin
-    settings to stop it.
+    their phones. Anyone who can use your Home Assistant can see them. If the key may manage the
+    household, Home Assistant's administrators can also invite and remove members, save places
+    (signed by the server's enrollment service) and change email, text message and retention
+    settings. Revoke the key in Admin settings to stop it.
   - If you link Alexa, Amazon hears what you ask and what Alexa answers ("Maya is at school"), and the text of any "let me know when" reminder ("Maya has arrived home"). It never gets coordinates.
 - **The server enforces who sees what.** It only shows a member's location, trips and alerts to the accounts that member's phone shares with, and only trips from the day each account joined.
 

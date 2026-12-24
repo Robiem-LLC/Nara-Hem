@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from narahem import demo_family, home_assistant
-from narahem.models import Account, FindPhoneCommand, ServerAlert
+from narahem.models import Account, ClientDevice, EncryptedRecord, FindPhoneCommand, ServerAlert
 from tests import test_demo_family, test_relay, test_setup
 
 
@@ -179,7 +179,7 @@ class HomeAssistantTests(unittest.TestCase):
         reader = self.make_key([names["Maya"]], name="Reader")
         refused = self.assistant(reader).get("/api/home-assistant/v1/accounts")
         self.assertEqual(refused.status_code, 403)
-        self.assertIn("invite and remove members", refused.json()["detail"])
+        self.assertIn("manage members, places and settings", refused.json()["detail"])
         invite = self.assistant(reader).post(
             "/api/home-assistant/v1/invitations", json={"contact": "new@example.invalid"}
         )
@@ -225,6 +225,97 @@ class HomeAssistantTests(unittest.TestCase):
         owner = next(a for a in accounts.values() if a["role"] == "admin")
         refused = api.post(f"/api/home-assistant/v1/accounts/{owner['id']}/revoke", json={})
         self.assertEqual(refused.status_code, 409)
+
+    def test_a_managing_key_adds_changes_and_deletes_places(self):
+        family, names = self.move_in()
+        viewer = self.assistant(self.make_key([names["Maya"]]))
+        park = {"name": "Park", "lat": 45.53, "lon": -122.65, "radius": 120}
+        refused = viewer.post("/api/home-assistant/v1/places", json=park)
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn("manage members, places and settings", refused.json()["detail"])
+
+        manager = self.assistant(self.make_key([names["Maya"]], "Manager", manage=True))
+        before = {
+            p["name"] for p in manager.get("/api/home-assistant/v1/household").json()["places"]
+        }
+        added = manager.post("/api/home-assistant/v1/places", json=park)
+        self.assertEqual(added.status_code, 201, added.text)
+        place_id = added.json()["id"]
+        places = manager.get("/api/home-assistant/v1/household").json()["places"]
+        self.assertEqual({p["name"] for p in places}, before | {"Park"})
+
+        # Saved like a browser's place: signed by a household device and readable by phones.
+        with Session(self.app.state.engine) as db:
+            record = db.scalars(
+                select(EncryptedRecord)
+                .where(EncryptedRecord.entity_id == place_id)
+                .order_by(EncryptedRecord.received_at.desc())
+            ).first()
+            body = json.loads(record.envelope)["body"]
+            phones = {
+                d.id
+                for d in db.scalars(select(ClientDevice).where(ClientDevice.status == "approved"))
+            }
+        self.assertEqual(body["sender"], home_assistant.SERVICE_DEVICE)
+        self.assertEqual({r["device_id"] for r in body["recipients"]}, phones)
+
+        overlap = dict(park, name="Overlap", lat=45.5301)
+        clash = manager.post("/api/home-assistant/v1/places", json=overlap)
+        self.assertEqual(clash.status_code, 409)
+        self.assertIn("overlaps Park", clash.json()["detail"])
+
+        renamed = manager.put(
+            f"/api/home-assistant/v1/places/{place_id}",
+            json=dict(park, name="Big park", radius=200),
+        )
+        self.assertEqual(renamed.status_code, 200, renamed.text)
+        places = manager.get("/api/home-assistant/v1/household").json()["places"]
+        place = next(p for p in places if p["id"] == place_id)
+        self.assertEqual((place["name"], place["radius"]), ("Big park", 200))
+
+        gone = manager.post(f"/api/home-assistant/v1/places/{place_id}/delete", json={})
+        self.assertEqual(gone.status_code, 200, gone.text)
+        places = manager.get("/api/home-assistant/v1/household").json()["places"]
+        self.assertEqual({p["name"] for p in places}, before)
+        self.assertEqual(
+            manager.post(f"/api/home-assistant/v1/places/{place_id}/delete", json={}).status_code,
+            404,
+        )
+
+    def test_a_managing_key_changes_the_main_admin_settings(self):
+        _, names = self.move_in()
+        viewer = self.assistant(self.make_key([names["Maya"]]))
+        self.assertEqual(viewer.get("/api/home-assistant/v1/settings").status_code, 403)
+        manager = self.assistant(self.make_key([names["Maya"]], "Manager", manage=True))
+        settings = manager.get("/api/home-assistant/v1/settings").json()
+        self.assertEqual(set(settings), {"mail", "texting", "storage", "push"})
+        self.assertNotIn("password", settings["mail"])
+        self.assertEqual(settings["storage"]["retention_days"], 14)
+
+        mail = {
+            "host": "smtp.example.invalid",
+            "port": 587,
+            "mode": "starttls",
+            "username": "sender@example.invalid",
+            "password": "synthetic-password",
+            "sender": "sender@example.invalid",
+        }
+        saved = manager.post("/api/home-assistant/v1/settings/mail", json=mail)
+        self.assertEqual(saved.json(), {"saved": True})
+        again = manager.get("/api/home-assistant/v1/settings").json()["mail"]
+        self.assertEqual(again["host"], "smtp.example.invalid")
+        self.assertNotIn("password", again)
+
+        kept = manager.post("/api/home-assistant/v1/settings/retention", json={"days": 7})
+        self.assertEqual(kept.json(), {"days": 7})
+        storage = manager.get("/api/home-assistant/v1/settings").json()["storage"]
+        self.assertEqual(storage["retention_days"], 7)
+
+        wrong = manager.post("/api/home-assistant/v1/settings/retention", json={"days": 99})
+        self.assertEqual(wrong.status_code, 422)
+        self.assertEqual(
+            manager.post("/api/home-assistant/v1/settings/password", json={}).status_code, 404
+        )
 
     def test_home_assistant_gets_the_same_map_as_the_web_app(self):
         _, names = self.move_in()
