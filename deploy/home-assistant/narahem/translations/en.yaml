@@ -6,6 +6,6 @@ configuration:
       your reverse proxy or tunnel. Changing it later means signing in again on every phone.
   google_maps_api_key:
     name: Google Maps key
-    description: Optional. Shows Google maps and street addresses instead of OpenStreetMap ones.
+    description: Optional. Shows Google maps and street addresses instead of OpenStreetMap ones, in Nära Hem and on its Home Assistant page.
 network:
   8080/tcp: Nära Hem. Put your HTTPS proxy or tunnel in front of it, not the internet.

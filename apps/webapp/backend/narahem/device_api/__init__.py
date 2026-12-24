@@ -665,6 +665,7 @@ def install(
         alert_memory=alert_memory,
         cipher=cipher,
         database=database,
+        maps_key=maps_key,
         member_name=member_name,
         server_places=server_places,
         store_command=store_command,

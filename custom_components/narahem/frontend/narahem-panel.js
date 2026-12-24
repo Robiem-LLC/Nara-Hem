@@ -67,7 +67,43 @@ const STYLE = `
   .empty { color: var(--secondary-text-color); padding: 20px; text-align: center; }
 `;
 
+// The same dark style as Nära Hem's web app, used when Home Assistant is in dark mode.
+const GOOGLE_DARK = [
+  { elementType: 'geometry', stylers: [{ color: '#1f2a36' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#1f2a36' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#8a96a8' }] },
+  {
+    featureType: 'administrative.locality',
+    elementType: 'labels.text.fill',
+    stylers: [{ color: '#c3ccd8' }],
+  },
+  { featureType: 'poi', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { featureType: 'poi', elementType: 'labels.text.fill', stylers: [{ color: '#7c8797' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#1d3330' }] },
+  {
+    featureType: 'landscape.man_made',
+    elementType: 'geometry.fill',
+    stylers: [{ color: '#2a3646' }],
+  },
+  {
+    featureType: 'landscape.man_made',
+    elementType: 'geometry.stroke',
+    stylers: [{ color: '#3b4859' }],
+  },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#334155' }] },
+  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#1a2330' }] },
+  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#9aa6b6' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#475569' }] },
+  { featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{ color: '#cbd5e1' }] },
+  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#263241' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f1b2b' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#4b5b70' }] },
+];
+
+const ROUTE_COLOR = '#03a9f4';
 let leaflet = null;
+let googleLoad = null;
+let googleRefused = null;
 
 /** Escapes text for HTML. */
 function esc(value) {
@@ -92,6 +128,199 @@ function loadLeaflet(base) {
   return leaflet;
 }
 
+/**
+ * Loads Google Maps once and returns the google.maps namespace. refused is called if Google
+ * later turns the key down, for example because this address isn't in its website restrictions.
+ */
+function loadGoogle(key, refused) {
+  googleRefused = refused;
+  if (!googleLoad) {
+    googleLoad = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const url = new URL('https://maps.googleapis.com/maps/api/js');
+      url.search = new URLSearchParams({ key, callback: 'naraHemGoogleReady', v: 'quarterly' });
+      window.naraHemGoogleReady = () => resolve(window.google.maps);
+      window.gm_authFailure = () => googleRefused?.();
+      script.src = url.href;
+      script.async = true;
+      script.onerror = () => {
+        googleLoad = null;
+        script.remove();
+        reject(new Error('Google Maps could not load.'));
+      };
+      document.head.append(script);
+    });
+  }
+  return googleLoad;
+}
+
+/**
+ * Lets Google see which address uses the key, so its website restrictions work. Home Assistant
+ * sends no referrer; this sends only the address, without the page, and only while the page is
+ * open. Returns a function that puts Home Assistant's own setting back.
+ */
+function sendOrigin() {
+  const own = document.querySelector('meta[name="referrer"]')?.content || 'same-origin';
+  const meta = document.createElement('meta');
+  meta.name = 'referrer';
+  meta.content = 'strict-origin-when-cross-origin';
+  document.head.append(meta);
+  return () => {
+    meta.remove();
+    const back = document.createElement('meta');
+    back.name = 'referrer';
+    back.content = own;
+    document.head.append(back);
+    back.remove();
+  };
+}
+
+/** Returns an element made from HTML. */
+function element(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content.firstElementChild;
+}
+
+/** An OpenStreetMap map, drawn with Leaflet, with the few things the page needs. */
+function leafletMap(L, container, center) {
+  const map = L.map(container, { zoomControl: true });
+  // Home Assistant pages send no referrer, which OpenStreetMap's tile servers refuse.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    referrerPolicy: 'strict-origin-when-cross-origin',
+    attribution:
+      '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
+  }).addTo(map);
+  map.setView(center, 12);
+  return {
+    person(where, html, title) {
+      const icon = L.divIcon({ html, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
+      return L.marker(where, { icon, title }).addTo(map);
+    },
+    circle(where, radius) {
+      return L.circle(where, { radius, weight: 1, fillOpacity: 0.1 }).addTo(map);
+    },
+    line(points, on) {
+      const line = L.polyline(points, {
+        color: on ? ROUTE_COLOR : '#888',
+        weight: on ? 5 : 2,
+        opacity: on ? 0.9 : 0.4,
+      }).addTo(map);
+      if (on) line.bringToFront();
+      return line;
+    },
+    fit(points, padding, maxZoom) {
+      map.fitBounds(points, { padding: [padding, padding], maxZoom });
+    },
+    focus(where, zoom) {
+      map.setView(where, zoom);
+    },
+    resize() {
+      map.invalidateSize();
+    },
+    remove() {
+      map.remove();
+    },
+  };
+}
+
+/** A Google map with the same few things as leafletMap. */
+function googleMap(maps, container, center, dark) {
+  const at = (p) => ({ lat: p[0], lng: p[1] });
+  const map = new maps.Map(container, {
+    center: at(center),
+    zoom: 12,
+    maxZoom: 19,
+    gestureHandling: 'greedy',
+    mapTypeControl: false,
+    streetViewControl: false,
+    styles: dark ? GOOGLE_DARK : null,
+    backgroundColor: dark ? '#1f2a36' : undefined,
+  });
+  /** A member's photo on the map; the classic API has no HTML markers. */
+  class Person extends maps.OverlayView {
+    constructor(where, html, title) {
+      super();
+      this.where = new maps.LatLng(where[0], where[1]);
+      this.pin = element(html);
+      this.pin.title = title;
+      this.pin.style.position = 'absolute';
+      this.pin.style.transform = 'translate(-50%, -50%)';
+      this.setMap(map);
+    }
+
+    onAdd() {
+      this.getPanes().overlayMouseTarget.append(this.pin);
+    }
+
+    draw() {
+      const pixel = this.getProjection().fromLatLngToDivPixel(this.where);
+      if (pixel) {
+        this.pin.style.left = `${pixel.x}px`;
+        this.pin.style.top = `${pixel.y}px`;
+      }
+    }
+
+    onRemove() {
+      this.pin.remove();
+    }
+
+    remove() {
+      this.setMap(null);
+    }
+  }
+  const removable = (shape) => ({ remove: () => shape.setMap(null) });
+  return {
+    person(where, html, title) {
+      return new Person(where, html, title);
+    },
+    circle(where, radius) {
+      return removable(
+        new maps.Circle({
+          map,
+          center: at(where),
+          radius,
+          strokeColor: ROUTE_COLOR,
+          strokeWeight: 1,
+          fillColor: ROUTE_COLOR,
+          fillOpacity: 0.1,
+          clickable: false,
+        }),
+      );
+    },
+    line(points, on) {
+      return removable(
+        new maps.Polyline({
+          map,
+          path: points.map(at),
+          strokeColor: on ? ROUTE_COLOR : '#888',
+          strokeWeight: on ? 5 : 2,
+          strokeOpacity: on ? 0.9 : 0.4,
+          zIndex: on ? 2 : 1,
+        }),
+      );
+    },
+    fit(points, padding, maxZoom) {
+      const bounds = new maps.LatLngBounds();
+      for (const p of points) bounds.extend(at(p));
+      maps.event.addListenerOnce(map, 'idle', () => {
+        if (map.getZoom() > maxZoom) map.setZoom(maxZoom);
+      });
+      map.fitBounds(bounds, padding);
+    },
+    focus(where, zoom) {
+      map.setCenter(at(where));
+      map.setZoom(zoom);
+    },
+    resize() {},
+    remove() {
+      maps.event.clearInstanceListeners(map);
+      container.replaceChildren();
+    },
+  };
+}
+
 /** Returns "5 min ago" for a time in milliseconds. */
 function ago(ms) {
   if (!ms) return 'never';
@@ -112,8 +341,7 @@ class NaraHemPanel extends HTMLElement {
     this.trips = null;
     this.accounts = null;
     this.message = '';
-    this.markers = [];
-    this.lines = [];
+    this.layers = [];
   }
 
   set hass(hass) {
@@ -134,10 +362,15 @@ class NaraHemPanel extends HTMLElement {
   connectedCallback() {
     // The member list isn't redrawn on its own, so a half-typed invitation isn't lost.
     this.timer = setInterval(() => this.refresh(this.view.tab !== 'members'), REFRESH_MS);
+    if (this.maps?.provider === 'google' && !this.googleFailed) {
+      this.restoreReferrer ??= sendOrigin();
+    }
   }
 
   disconnectedCallback() {
     clearInterval(this.timer);
+    this.restoreReferrer?.();
+    this.restoreReferrer = null;
   }
 
   /** Miles or kilometres, as Home Assistant is set up. */
@@ -196,6 +429,8 @@ class NaraHemPanel extends HTMLElement {
     if (!this.entry) return;
     try {
       this.data = await this.ws('narahem/household');
+      // The same map as the web app: Google Maps when the server has a key.
+      this.maps ??= await this.ws('narahem/maps').catch(() => ({ provider: 'openstreetmap' }));
     } catch (error) {
       this.message = error.message;
     }
@@ -413,71 +648,95 @@ class NaraHemPanel extends HTMLElement {
   async drawMap() {
     const slot = this.shadowRoot.getElementById('map-slot');
     if (!slot) return;
-    const L = await loadLeaflet(this.base);
     if (!this.mapElement) {
       this.mapElement = document.createElement('div');
       this.mapElement.style.cssText = 'width:100%;height:100%;min-height:320px';
     }
     slot.append(this.mapElement);
-    if (!this.map) {
-      this.map = L.map(this.mapElement, { zoomControl: true });
-      // Home Assistant pages send no referrer, which OpenStreetMap's tile servers refuse.
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        referrerPolicy: 'strict-origin-when-cross-origin',
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
-      }).addTo(this.map);
-      this.map.setView([this._hass.config.latitude, this._hass.config.longitude], 12);
-    }
-    this.map.invalidateSize();
-    for (const layer of [...this.markers, ...this.lines]) layer.remove();
-    this.markers = [];
-    this.lines = [];
-    if (this.view.tab === 'trips') this.drawTrips(L);
-    else this.drawPeople(L);
+    this.mapReady ??= this.createMap();
+    const map = await this.mapReady;
+    if (!map || map !== this.map) return;
+    map.resize();
+    for (const layer of this.layers) layer.remove();
+    this.layers = [];
+    if (this.view.tab === 'trips') this.drawTrips();
+    else this.drawPeople();
   }
 
-  drawPeople(L) {
+  /** Makes the map: Google Maps if the server has a key and Google accepts it, else OpenStreetMap. */
+  async createMap() {
+    const center = [this._hass.config.latitude, this._hass.config.longitude];
+    const container = this.mapElement;
+    const { provider, api_key: key } = this.maps || {};
+    if (provider === 'google' && key && !this.googleFailed) {
+      try {
+        this.restoreReferrer ??= sendOrigin();
+        const maps = await loadGoogle(key, () => this.googleRefused());
+        if (container !== this.mapElement) return null;
+        if (!this.googleFailed) {
+          this.map = googleMap(maps, container, center, this._hass.themes?.darkMode);
+          return this.map;
+        }
+      } catch (error) {
+        this.googleFailed = true;
+        this.message = `${error.message} Showing OpenStreetMap instead.`;
+      }
+    }
+    const L = await loadLeaflet(this.base);
+    if (container !== this.mapElement) return null;
+    this.map = leafletMap(L, container, center);
+    return this.map;
+  }
+
+  /** Google turned the key down: say why and switch to OpenStreetMap. */
+  googleRefused() {
+    this.googleFailed = true;
+    this.message =
+      `Google Maps didn't accept the key for ${location.origin}. In Google Cloud, check that ` +
+      'the key has the Maps JavaScript API and billing, and add this address to its website ' +
+      'restrictions. Showing OpenStreetMap until then.';
+    this.resetMap();
+    this.render();
+  }
+
+  /** Removes the map, so the next draw makes a new one. */
+  resetMap() {
+    this.map?.remove();
+    this.map = null;
+    this.mapReady = null;
+    this.mapElement?.remove();
+    this.mapElement = null;
+    this.layers = [];
+    this.fitted = false;
+  }
+
+  drawPeople() {
     const points = [];
     for (const m of this.data.members) {
       if (!m.location) continue;
-      const html = this.avatar(m, 'pin');
-      const icon = L.divIcon({ html, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
       const where = [m.location.lat, m.location.lon];
-      this.markers.push(L.marker(where, { icon, title: m.name }).addTo(this.map));
-      if (m.location.accuracy > 30) {
-        this.markers.push(
-          L.circle(where, { radius: m.location.accuracy, weight: 1, fillOpacity: 0.1 }).addTo(
-            this.map,
-          ),
-        );
-      }
+      this.layers.push(this.map.person(where, this.avatar(m, 'pin'), m.name));
+      if (m.location.accuracy > 30) this.layers.push(this.map.circle(where, m.location.accuracy));
       points.push(where);
     }
     if (points.length && !this.fitted) {
-      this.map.fitBounds(points, { padding: [60, 60], maxZoom: 15 });
+      this.map.fit(points, 60, 15);
       this.fitted = true;
     }
   }
 
-  drawTrips(L) {
+  drawTrips() {
     let chosen = null;
     if (!this.trips?.length) return;
     for (const t of this.trips) {
       if (!t.route?.length) continue;
       const on = t.id === this.view.trip;
-      const line = L.polyline(t.route, {
-        color: on ? '#03a9f4' : '#888',
-        weight: on ? 5 : 2,
-        opacity: on ? 0.9 : 0.4,
-      }).addTo(this.map);
-      if (on) chosen = line;
-      this.lines.push(line);
+      if (on) chosen = t.route;
+      else this.layers.push(this.map.line(t.route, false));
     }
     if (chosen) {
-      chosen.bringToFront();
-      this.map.fitBounds(chosen.getBounds(), { padding: [40, 40] });
+      this.layers.push(this.map.line(chosen, true));
+      this.map.fit(chosen, 40, 19);
     }
   }
 
@@ -535,7 +794,7 @@ class NaraHemPanel extends HTMLElement {
       );
     } else if (focus) {
       const where = this.member(focus)?.location;
-      if (where && this.map) this.map.setView([where.lat, where.lon], 16);
+      if (where && this.map) this.map.focus([where.lat, where.lon], 16);
     }
   }
 
@@ -544,7 +803,10 @@ class NaraHemPanel extends HTMLElement {
     if (change === 'entry') {
       this.entry = event.target.value;
       this.view.member = null;
-      this.fitted = false;
+      // Another household may be on another server, with another map.
+      this.maps = null;
+      this.googleFailed = false;
+      this.resetMap();
       this.accounts = null;
       this.refresh();
     } else if (change === 'member') {

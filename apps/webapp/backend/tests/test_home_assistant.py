@@ -226,6 +226,23 @@ class HomeAssistantTests(unittest.TestCase):
         refused = api.post(f"/api/home-assistant/v1/accounts/{owner['id']}/revoke", json={})
         self.assertEqual(refused.status_code, 409)
 
+    def test_home_assistant_gets_the_same_map_as_the_web_app(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        maps = self.assistant(key).get("/api/home-assistant/v1/maps")
+        self.assertEqual(maps.json(), {"provider": "openstreetmap", "api_key": ""})
+        self.assertEqual(maps.headers["cache-control"], "no-store")
+        self.assertEqual(self.client.get("/api/home-assistant/v1/maps").status_code, 401)
+        with patch.dict(os.environ, {"NARAHEM_GOOGLE_MAPS_API_KEY": "synthetic-maps-key"}):
+            self.app = test_setup.create_app(
+                self.db_url, self.path, test_setup.PUBLIC, mail_worker=False
+            )
+        with self.assistant(key) as client:
+            self.assertEqual(
+                client.get("/api/home-assistant/v1/maps").json(),
+                {"provider": "google", "api_key": "synthetic-maps-key"},
+            )
+
     def test_the_add_on_host_name_works_for_home_assistant_only(self):
         _, names = self.move_in()
         key = self.make_key([names["Maya"]])

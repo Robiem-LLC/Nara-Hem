@@ -55,6 +55,7 @@ async def async_register(hass: HomeAssistant) -> None:
     for command in (
         households,
         household,
+        maps,
         trips,
         accounts,
         show,
@@ -147,6 +148,16 @@ async def household(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
         }
 
     await _run(hass, connection, msg, work)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "narahem/maps", vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def maps(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Returns the map Nära Hem's web app uses, so the page shows the same one."""
+    await _run(hass, connection, msg, lambda coordinator: coordinator.api.maps())
 
 
 @websocket_api.websocket_command(

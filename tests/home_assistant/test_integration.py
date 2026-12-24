@@ -301,6 +301,11 @@ async def test_the_page_gets_the_household_and_trips(
     reply = await client.receive_json()
     assert reply["result"]["trips"][0]["route"] == route
 
+    maps = {"provider": "google", "api_key": "synthetic-maps-key"}
+    aioclient_mock.get(URL + API + "maps", json=maps)
+    await client.send_json_auto_id({"type": "narahem/maps", "entry_id": entry.entry_id})
+    assert (await client.receive_json())["result"] == maps
+
 
 async def test_managing_members_passes_on_the_servers_answer(
     hass: HomeAssistant, aioclient_mock, household, hass_ws_client

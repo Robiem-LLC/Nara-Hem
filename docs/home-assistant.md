@@ -28,6 +28,14 @@ household much like Nära Hem's web app:
   **shows in Home Assistant**. Invitations go out by Nära Hem's own email or text messages, and new
   phones still confirm with their code.
 
+The page uses the same map as Nära Hem's web app: Google Maps if the server has a Google Maps
+key, OpenStreetMap if it doesn't. A Google key limited to certain websites must also list your
+Home Assistant address (for example `https://homeassistant.example.com/*`) under **Website
+restrictions** in Google Cloud; until it does, the page says so and shows OpenStreetMap. While the
+page shows a Google map, Home Assistant tells other sites its address (never the page), which
+Google needs to check those restrictions. Map views from Home Assistant count toward your Google
+Maps usage like the web app's.
+
 To manage members from Home Assistant, tick **Can invite and remove members** on the key in Nära
 Hem's Admin settings (it's off by default). Removing someone stops their sign-in and phones
 straight away. The next time an administrator opens Nära Hem in a browser, it offers to tidy the

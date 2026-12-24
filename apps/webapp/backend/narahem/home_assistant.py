@@ -88,6 +88,7 @@ def install(
     alert_memory,
     cipher,
     database,
+    maps_key,
     member_name,
     server_places,
     store_command,
@@ -364,6 +365,13 @@ def install(
             "members": [member(db, a, n, places, now) for a, n in names.items()],
             "alerts": alerts(db, names),
         }
+
+    @app.get(API + "maps")
+    def home_assistant_maps(key=Depends(key_for)):
+        """Returns the map the web app uses, so Home Assistant's page shows the same one: Google
+        Maps with the server's browser key, or OpenStreetMap without one.
+        """
+        return {"provider": "google" if maps_key else "openstreetmap", "api_key": maps_key}
 
     @app.get(API + "members/{account_id}/photo")
     def home_assistant_photo(

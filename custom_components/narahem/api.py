@@ -86,6 +86,10 @@ class NaraHemApi:
         """Rings a member's phone, raising NaraHemRefused with the server's reason if it can't."""
         await self._json("POST", f"members/{member}/ring", json={})
 
+    async def maps(self) -> dict[str, Any]:
+        """Returns the map the web app uses: Google Maps with the server's key, or OpenStreetMap."""
+        return await self._json("GET", "maps")
+
     async def trips(self, member: str, days: int) -> dict[str, Any]:
         """Returns a member's trips of the last days, newest first, with their routes."""
         return await self._json("GET", f"members/{member}/trips", params={"days": days})
