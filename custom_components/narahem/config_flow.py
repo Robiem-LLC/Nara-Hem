@@ -59,6 +59,8 @@ class NaraHemConfigFlow(ConfigFlow, domain=DOMAIN):
         config = discovery_info.config
         self._url = f"http://{config['host']}:{config['port']}"
         self._async_abort_entries_match({CONF_URL: self._url})
+        # Reinstalling the add-on announces it again: show one card, not one per install.
+        await self._async_handle_discovery_without_unique_id()
         return await self.async_step_hassio_confirm()
 
     async def async_step_hassio_confirm(

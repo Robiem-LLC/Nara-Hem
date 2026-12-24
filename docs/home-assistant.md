@@ -55,7 +55,8 @@ separate Docker stack. Home Assistant backs it up with its own backups.
    address your household's phones will use: your reverse proxy, Cloudflare Tunnel or similar
    must forward it to port 8080 on the Home Assistant machine.
 3. Start it, open the **Log** tab and copy the first-run setup token, then open the public
-   address in a browser and finish [first-time setup](setup.md).
+   address in a browser and finish [first-time setup](setup.md). Set up email (or text
+   messages) in Admin settings before inviting anyone: phones join with a code sent that way.
 4. Home Assistant shows **Nära Hem discovered**. Make a key as above and enter it; the address is
    already filled in.
 
@@ -67,6 +68,9 @@ Things to know about the add-on:
   than PostgreSQL. That's plenty for a household.
 - Inside Home Assistant the integration reaches the server by the add-on's own name, which the
   server accepts for Home Assistant's requests only.
+- Behind a reverse proxy or tunnel, Home Assistant 2026.12 and later keeps its own proxy
+  settings in **Settings → System → Network**, not in `configuration.yaml`; Home Assistant
+  answers "400: Bad Request" until the proxy is trusted there.
 
 ## If something's wrong
 

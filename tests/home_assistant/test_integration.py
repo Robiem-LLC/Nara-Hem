@@ -118,6 +118,17 @@ async def test_the_add_on_is_found_and_only_needs_a_key(
         ),
     )
     assert result["step_id"] == "hassio_confirm"
+    again = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_HASSIO},
+        data=HassioServiceInfo(
+            config={"host": "local-narahem", "port": 8080},
+            name="Nära Hem",
+            slug="local_narahem",
+            uuid="5678",
+        ),
+    )
+    assert again["reason"] == "already_in_progress", "a reinstall doesn't add a second card"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_KEY: KEY})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {CONF_URL: inside, CONF_KEY: KEY}
