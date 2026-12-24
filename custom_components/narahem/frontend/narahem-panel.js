@@ -62,6 +62,8 @@ const STYLE = `
   .pin { width: 36px; height: 36px; border-radius: 50%; border: 3px solid #fff;
     box-shadow: 0 1px 4px rgba(0,0,0,.5); background: #03a9f4 center/cover; color: #fff;
     display: grid; place-items: center; font: 600 15px sans-serif; }
+  .avatar, .pin { position: relative; overflow: hidden; }
+  .face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .empty { color: var(--secondary-text-color); padding: 20px; text-align: center; }
 `;
 
@@ -169,6 +171,12 @@ class NaraHemPanel extends HTMLElement {
     this.shadowRoot.addEventListener('click', (event) => this.click(event));
     this.shadowRoot.addEventListener('change', (event) => this.change(event));
     this.shadowRoot.addEventListener('submit', (event) => this.submit(event));
+    // Members without a photo still have a photo entity, whose picture fails to load.
+    this.shadowRoot.addEventListener(
+      'error',
+      (event) => event.target.classList?.contains('face') && event.target.remove(),
+      true,
+    );
     this.households = await this._hass.callWS({ type: 'narahem/households' });
     if (!this.households.length) {
       this.root.innerHTML =
@@ -203,10 +211,11 @@ class NaraHemPanel extends HTMLElement {
     return id ? this._hass.states[id]?.attributes?.entity_picture : null;
   }
 
+  /** The member's initial, covered by their photo; a photo that fails to load is removed. */
   avatar(member, cls = 'avatar') {
     const url = this.photo(member);
-    const style = url ? ` style="background-image:url('${esc(url)}')"` : '';
-    return `<div class="${cls}"${style}>${url ? '' : esc(member.name[0] || '?')}</div>`;
+    const face = url ? `<img class="face" alt="" src="${esc(url)}">` : '';
+    return `<div class="${cls}">${esc(member.name[0] || '?')}${face}</div>`;
   }
 
   render() {
@@ -412,9 +421,12 @@ class NaraHemPanel extends HTMLElement {
     slot.append(this.mapElement);
     if (!this.map) {
       this.map = L.map(this.mapElement, { zoomControl: true });
+      // Home Assistant pages send no referrer, which OpenStreetMap's tile servers refuse.
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '© OpenStreetMap contributors',
+        referrerPolicy: 'strict-origin-when-cross-origin',
+        attribution:
+          '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
       }).addTo(this.map);
       this.map.setView([this._hass.config.latitude, this._hass.config.longitude], 12);
     }
@@ -430,10 +442,7 @@ class NaraHemPanel extends HTMLElement {
     const points = [];
     for (const m of this.data.members) {
       if (!m.location) continue;
-      const url = this.photo(m);
-      const html = url
-        ? `<div class="pin" style="background-image:url('${esc(url)}')"></div>`
-        : `<div class="pin">${esc(m.name[0] || '?')}</div>`;
+      const html = this.avatar(m, 'pin');
       const icon = L.divIcon({ html, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
       const where = [m.location.lat, m.location.lon];
       this.markers.push(L.marker(where, { icon, title: m.name }).addTo(this.map));
