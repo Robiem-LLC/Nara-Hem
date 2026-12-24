@@ -6,6 +6,8 @@
 **/dist/
 apps/webapp/backend/static/
 apps/ios/Resources/Assets.xcassets/
+# Third-party files kept as published
+custom_components/narahem/frontend/vendor/
 
 # Formatted by their own language tools
 **/*.py

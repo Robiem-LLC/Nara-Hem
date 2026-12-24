@@ -5,7 +5,14 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['**/node_modules/', '**/build/', '**/dist/', '.venv/', 'apps/webapp/backend/static/'],
+    ignores: [
+      '**/node_modules/',
+      '**/build/',
+      '**/dist/',
+      '.venv/',
+      'apps/webapp/backend/static/',
+      'custom_components/narahem/frontend/vendor/',
+    ],
   },
   js.configs.recommended,
   {
@@ -36,6 +43,11 @@ export default [
   {
     files: ['site/**/*.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser, L: 'readonly' } },
+  },
+  // Home Assistant panel: a browser module; Leaflet is loaded as the global L.
+  {
+    files: ['custom_components/**/*.js'],
+    languageOptions: { globals: { ...globals.browser, L: 'readonly' } },
   },
   // Cloudflare Workers.
   {

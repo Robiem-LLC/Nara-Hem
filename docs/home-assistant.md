@@ -14,6 +14,26 @@ Show your household in Home Assistant. Each member you choose becomes a device w
 | Ring phone                                               | Rings their phone for up to 2 minutes, like Find my phone in the app.                            |
 | Photo                                                    | Their profile photo.                                                                             |
 
+## The Nära Hem page
+
+Home Assistant administrators also get a **Nära Hem** page in the sidebar, which shows the
+household much like Nära Hem's web app:
+
+- **Map:** everyone Home Assistant may see, with their photo, the place they're at, battery, when
+  their phone last checked in, whether they're driving and a **Ring** button.
+- **Trips:** pick a person and a range (today, 7 or 14 days, up to what the server keeps) to see
+  each drive with where it started and ended, its distance, top speed and route on the map.
+- **Members:** everyone in the household. If the key may manage members (see below), you can
+  **Invite** by email or phone number, **Resend** an invitation, **Remove** someone, and choose who
+  **shows in Home Assistant**. Invitations go out by Nära Hem's own email or text messages, and new
+  phones still confirm with their code.
+
+To manage members from Home Assistant, tick **Can invite and remove members** on the key in Nära
+Hem's Admin settings (it's off by default). Removing someone stops their sign-in and phones
+straight away. The next time an administrator opens Nära Hem in a browser, it offers to tidy the
+encryption list as well; the server can't sign that change on its own. Saved places, approving
+browsers and server settings such as email stay in Nära Hem's web app.
+
 Every alert is also fired on Home Assistant's event bus as `narahem_alert`, with `member`,
 `kind` (`arrived` or `left`), `place`, `text`, `distance_m` and `max_speed_mps`, for automations
 like "when someone arrives home after a drive, turn on the porch light".
@@ -34,7 +54,8 @@ like "when someone arrives home after a drive, turn on the porch light".
    address as type **Integration**, then install **Nära Hem** and restart Home Assistant. (Without
    HACS, copy `custom_components/narahem` into your Home Assistant `config/custom_components`.)
 2. **Make a key.** In Nära Hem's web app, open **Admin settings → Home Assistant**, tick the
-   members Home Assistant may see and choose **Make key**. Copy the key: it's shown once.
+   members Home Assistant may see (and, if you like, **Also let Home Assistant invite and remove
+   members**) and choose **Make key**. Copy the key: it's shown once.
 3. **Add the household.** In Home Assistant, go to **Settings → Devices & services → Add
    integration → Nära Hem**, and enter your server's address (the one you use in a browser) and
    the key.

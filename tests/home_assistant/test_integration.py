@@ -255,3 +255,79 @@ def test_the_integration_version_matches_the_release() -> None:
     strings = (ROOT / "custom_components/narahem/strings.json").read_text()
     english = (ROOT / "custom_components/narahem/translations/en.json").read_text()
     assert strings == english, "translations/en.json is a copy of strings.json"
+
+
+async def test_the_sidebar_page_is_for_administrators(
+    hass: HomeAssistant, aioclient_mock, household, hass_ws_client, hass_read_only_access_token
+) -> None:
+    await add_entry(hass, aioclient_mock, household)
+    panel = hass.data["frontend_panels"]["narahem"]
+    assert panel.require_admin
+    assert panel.config["_panel_custom"]["name"] == "narahem-panel"
+
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": "narahem/households"})
+    reply = await client.receive_json()
+    assert not reply["success"]
+    assert reply["error"]["code"] == "unauthorized"
+
+
+async def test_the_page_gets_the_household_and_trips(
+    hass: HomeAssistant, aioclient_mock, household, hass_ws_client
+) -> None:
+    entry = await add_entry(hass, aioclient_mock, household)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "narahem/households"})
+    reply = await client.receive_json()
+    assert reply["result"] == [
+        {"entry_id": entry.entry_id, "title": "The Test Family", "manage": False}
+    ]
+
+    await client.send_json_auto_id({"type": "narahem/household", "entry_id": entry.entry_id})
+    data = (await client.receive_json())["result"]
+    maya = next(m for m in data["members"] if m["name"] == "Maya")
+    assert maya["entities"] == {"location": "device_tracker.maya", "photo": "image.maya_photo"}
+    assert data["manage"] is False
+
+    maya_id = household["members"][0]["id"]
+    route = [[45.5, -122.6], [45.51, -122.61]]
+    aioclient_mock.get(
+        URL + API + f"members/{maya_id}/trips",
+        json={"days": 7, "trips": [{"id": "t", "route": route}]},
+    )
+    await client.send_json_auto_id(
+        {"type": "narahem/trips", "entry_id": entry.entry_id, "member_id": maya_id, "days": 7}
+    )
+    reply = await client.receive_json()
+    assert reply["result"]["trips"][0]["route"] == route
+
+
+async def test_managing_members_passes_on_the_servers_answer(
+    hass: HomeAssistant, aioclient_mock, household, hass_ws_client
+) -> None:
+    entry = await add_entry(hass, aioclient_mock, household)
+    client = await hass_ws_client(hass)
+    aioclient_mock.get(
+        URL + API + "accounts",
+        status=403,
+        json={"detail": "This key can't manage members."},
+    )
+    await client.send_json_auto_id({"type": "narahem/accounts", "entry_id": entry.entry_id})
+    reply = await client.receive_json()
+    assert reply["error"] == {"code": "refused", "message": "This key can't manage members."}
+
+    aioclient_mock.post(
+        URL + API + "invitations", status=201, json={"invited": True, "account_id": "n" * 32}
+    )
+    before = len(aioclient_mock.mock_calls)
+    await client.send_json_auto_id(
+        {"type": "narahem/invite", "entry_id": entry.entry_id, "contact": " new@example.invalid "}
+    )
+    reply = await client.receive_json()
+    assert reply["result"]["invited"] is True
+    invite = next(c for c in aioclient_mock.mock_calls[before:] if c[0] == "POST")
+    assert invite[2] == {"contact": "new@example.invalid"}
+
+    await client.send_json_auto_id({"type": "narahem/household", "entry_id": "no-such-entry"})
+    reply = await client.receive_json()
+    assert reply["error"]["code"] == "not_found"

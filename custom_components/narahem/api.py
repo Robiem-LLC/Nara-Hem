@@ -65,11 +65,47 @@ class NaraHemApi:
             return None
         return response.content_type, await response.read()
 
+    async def _json(self, method: str, path: str, **kwargs: Any) -> Any:
+        """Sends a request and returns its JSON, raising NaraHemRefused with the server's reason
+        when it says no (a key that can't manage, someone already invited, a phone that can't
+        ring).
+        """
+        response = await self._request(method, path, **kwargs)
+        try:
+            data = await response.json(content_type=None)
+        except ValueError:
+            data = None
+        if response.status in (403, 404, 409, 422, 429):
+            detail = data.get("detail") if isinstance(data, dict) else None
+            raise NaraHemRefused(detail if isinstance(detail, str) else "The server said no")
+        if response.status >= 300 or data is None:
+            raise NaraHemError(f"The server answered {response.status}")
+        return data
+
     async def ring(self, member: str) -> None:
         """Rings a member's phone, raising NaraHemRefused with the server's reason if it can't."""
-        response = await self._request("POST", f"members/{member}/ring", json={})
-        if response.status == 409:
-            detail = (await response.json(content_type=None) or {}).get("detail")
-            raise NaraHemRefused(detail or "The phone can't be rung")
-        if response.status != 200:
-            raise NaraHemError(f"The server answered {response.status}")
+        await self._json("POST", f"members/{member}/ring", json={})
+
+    async def trips(self, member: str, days: int) -> dict[str, Any]:
+        """Returns a member's trips of the last days, newest first, with their routes."""
+        return await self._json("GET", f"members/{member}/trips", params={"days": days})
+
+    async def accounts(self) -> list[dict[str, Any]]:
+        """Returns everyone in the household with their status and phones (managing keys)."""
+        return (await self._json("GET", "accounts"))["accounts"]
+
+    async def show(self, members: list[str]) -> list[str]:
+        """Sets who this key shows in Home Assistant and returns the new list."""
+        return (await self._json("PUT", "members", json={"members": members}))["members"]
+
+    async def invite(self, contact: str) -> dict[str, Any]:
+        """Invites someone by email address or phone number."""
+        return await self._json("POST", "invitations", json={"contact": contact})
+
+    async def resend(self, account: str) -> dict[str, Any]:
+        """Sends a pending member their invitation again."""
+        return await self._json("POST", f"accounts/{account}/invitation", json={})
+
+    async def revoke(self, account: str) -> dict[str, Any]:
+        """Revokes a member: their sign-in and phones stop at once."""
+        return await self._json("POST", f"accounts/{account}/revoke", json={})

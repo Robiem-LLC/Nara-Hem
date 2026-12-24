@@ -84,7 +84,8 @@ run_layout() {
   [[ $mode == check ]] && flag=(--check)
   local kotlin javascript
   mapfile -t kotlin < <(git ls-files 'apps/android/*.kt')
-  mapfile -t javascript < <(git ls-files '*.js' '*.mjs' '*.cjs')
+  # Third-party files in vendor/ folders stay exactly as published.
+  mapfile -t javascript < <(git ls-files '*.js' '*.mjs' '*.cjs' ':!:**/vendor/**')
   local python swift
   mapfile -t python < <(git ls-files '*.py')
   mapfile -t swift < <(git ls-files '*.swift')
