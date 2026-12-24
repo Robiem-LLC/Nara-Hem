@@ -2,7 +2,7 @@
 FROM ghcr.io/robiem-llc/nara-hem:latest
 # TEMPORARY, for testing before a release has the Home Assistant API: this commit's server code
 # and web app laid over the image. Remove these three lines and overlay.py before merging.
-ARG NARAHEM_SOURCE=https://codeload.github.com/Robiem-LLC/Nara-Hem/tar.gz/c947e5782f6666bfde3caf1db90238fe241f7199
+ARG NARAHEM_SOURCE=https://codeload.github.com/Robiem-LLC/Nara-Hem/tar.gz/94f9e15a613f25ed5c2dc10156828535220fcd8d
 COPY overlay.py /tmp/overlay.py
 RUN python /tmp/overlay.py "$NARAHEM_SOURCE" && rm /tmp/overlay.py
 COPY run.py /usr/local/bin/narahem-addon
