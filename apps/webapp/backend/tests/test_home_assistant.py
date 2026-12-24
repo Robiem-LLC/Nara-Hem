@@ -43,10 +43,10 @@ class HomeAssistantTests(unittest.TestCase):
         members = self.client.get("/api/home-assistant").json()["members"]
         return family, {m["name"]: m["id"] for m in members}
 
-    def make_key(self, members, name="Home Assistant"):
+    def make_key(self, members, name="Home Assistant", manage=False):
         """Makes a key for the members and returns it."""
         reply = self.client.post(
-            "/api/home-assistant/keys", json={"name": name, "members": members}
+            "/api/home-assistant/keys", json={"name": name, "members": members, "manage": manage}
         )
         self.assertEqual(reply.status_code, 200, reply.text)
         return reply.json()["key"]
@@ -160,6 +160,71 @@ class HomeAssistantTests(unittest.TestCase):
             db.commit()
         alerts = self.assistant(key).get("/api/home-assistant/v1/household").json()["alerts"]
         self.assertEqual([a["text"] for a in alerts], ["Maya left Home"])
+
+    def test_home_assistant_lists_trips_with_routes(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        reply = self.assistant(key).get(f"/api/home-assistant/v1/members/{names['Maya']}/trips")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        trips = reply.json()["trips"]
+        self.assertTrue(trips, "the demo family's trips from today")
+        self.assertGreater(len(trips[0]["route"]), 1)
+        self.assertGreater(trips[0]["distance_m"], 0)
+        self.assertEqual(trips, sorted(trips, key=lambda t: -t["ended_at"]))
+        hidden = self.assistant(key).get(f"/api/home-assistant/v1/members/{names['Leo']}/trips")
+        self.assertEqual(hidden.status_code, 404)
+
+    def test_only_a_managing_key_invites_and_revokes(self):
+        _, names = self.move_in()
+        reader = self.make_key([names["Maya"]], name="Reader")
+        refused = self.assistant(reader).get("/api/home-assistant/v1/accounts")
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn("invite and remove members", refused.json()["detail"])
+        invite = self.assistant(reader).post(
+            "/api/home-assistant/v1/invitations", json={"contact": "new@example.invalid"}
+        )
+        self.assertEqual(invite.status_code, 403)
+
+        manager = self.make_key([names["Maya"]], name="Manager", manage=True)
+        api = self.assistant(manager)
+        listed = {
+            a["name"]: a for a in api.get("/api/home-assistant/v1/accounts").json()["accounts"]
+        }
+        self.assertTrue(listed["Maya"]["shown"])
+        self.assertFalse(listed["Leo"]["shown"])
+        self.assertEqual(listed["Maya"]["phones"][0]["platform"], "android")
+
+        shown = api.put("/api/home-assistant/v1/members", json={"members": [names["Leo"]]})
+        self.assertEqual(shown.json()["members"], [names["Leo"]])
+        data = api.get("/api/home-assistant/v1/household").json()
+        self.assertEqual([m["name"] for m in data["members"]], ["Leo"])
+        self.assertTrue(data["key"]["manage"])
+
+        invited = api.post(
+            "/api/home-assistant/v1/invitations", json={"contact": "new@example.invalid"}
+        )
+        self.assertEqual(invited.status_code, 201, invited.text)
+        self.assertIn("new@example.invalid", self.messages[-1][1])
+        new_id = invited.json()["account_id"]
+        accounts = {
+            a["id"]: a for a in api.get("/api/home-assistant/v1/accounts").json()["accounts"]
+        }
+        self.assertEqual(accounts[new_id]["status"], "pending")
+        self.assertTrue(accounts[new_id]["shown"], "shown once they join")
+        again = api.post(f"/api/home-assistant/v1/accounts/{new_id}/invitation", json={})
+        self.assertEqual(again.status_code, 202, again.text)
+        twice = api.post(
+            "/api/home-assistant/v1/invitations", json={"contact": "new@example.invalid"}
+        )
+        self.assertEqual(twice.status_code, 409)
+
+        revoked = api.post(f"/api/home-assistant/v1/accounts/{names['Leo']}/revoke", json={})
+        self.assertEqual(revoked.status_code, 200, revoked.text)
+        data = api.get("/api/home-assistant/v1/household").json()
+        self.assertEqual(data["members"], [], "Leo is gone at once")
+        owner = next(a for a in accounts.values() if a["role"] == "admin")
+        refused = api.post(f"/api/home-assistant/v1/accounts/{owner['id']}/revoke", json={})
+        self.assertEqual(refused.status_code, 409)
 
     def test_the_add_on_host_name_works_for_home_assistant_only(self):
         _, names = self.move_in()

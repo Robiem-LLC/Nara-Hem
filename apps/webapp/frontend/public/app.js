@@ -651,15 +651,23 @@ function homeAssistantCard(assistant, user) {
       const revoke = document.createElement('button');
       text.textContent = key.name;
       const seen = key.members.map((id) => names[id]).join(', ') || 'nobody';
-      detail.textContent = `Sees ${seen} · made ${when(key.created)} · last used ${when(key.last_used)}`;
+      const can = key.manage ? ' · can invite and remove members' : '';
+      detail.textContent = `Sees ${seen}${can} · made ${when(key.created)} · last used ${when(key.last_used)}`;
       choices.className = 'links';
       choices.append(...memberChoices(assistant.members, key.members, `ha-${key.id}`));
+      const manage = document.createElement('label');
+      const manageBox = document.createElement('input');
+      manageBox.type = 'checkbox';
+      manageBox.checked = key.manage;
+      manage.className = 'trip-preview-toggle';
+      manage.append(manageBox, ' Can invite and remove members');
+      choices.append(manage);
       actions.className = 'links';
       save.className = 'secondary';
-      save.textContent = 'Save members';
+      save.textContent = 'Save';
       save.onclick = async () => {
         try {
-          const body = { members: tickedMembers(choices) };
+          const body = { members: tickedMembers(choices), manage: manageBox.checked };
           homeAssistantCard(await api(`/api/home-assistant/keys/${key.id}`, 'PUT', body), user);
           notice('Saved. Home Assistant updates within a minute.');
         } catch (e) {
@@ -703,6 +711,7 @@ function homeAssistantForm(user) {
     const made = await api('/api/home-assistant/keys', 'POST', {
       name: data.name,
       members: tickedMembers(form),
+      manage: form.elements.namedItem('manage').checked,
     });
     homeAssistantCard(made, user);
     document.getElementById('home-assistant-key').value = made.key;

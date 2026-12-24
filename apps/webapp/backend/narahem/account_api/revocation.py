@@ -36,16 +36,17 @@ def install(app, *, admin, database):
     create_app().
     """
 
-    @app.post("/api/accounts/{account_id}/revoke")
-    def revoke(account_id: str, auth=Depends(admin), db: Session = Depends(database)):
-        """Revokes an account and permanently revokes all its devices."""
+    def revoke_account(db, account_id, actor):
+        """Revokes an account and permanently revokes all its devices, then commits. Shared by
+        the admin's member list and Home Assistant.
+        """
         db.execute(select(ServiceState).where(ServiceState.id == 1).with_for_update()).scalar_one()
         account = db.get(Account, account_id)
         if not account:
             raise HTTPException(404, "Account not found")
         if account.role == "admin":
             raise HTTPException(409, "Owner revocation is not supported")
-        revoke_account_data(db, account_id, auth[0].id)
+        revoke_account_data(db, account_id, actor)
         account.status = "revoked"
         db.query(LoginSession).filter_by(account_id=account_id).delete()
         db.query(NativeRefreshSession).filter_by(account_id=account_id).delete()
@@ -55,6 +56,14 @@ def install(app, *, admin, database):
         )
         db.commit()
         return {"revoked": True}
+
+    # Home Assistant revokes through the same code (home_assistant.py).
+    app.state.revoke_account = revoke_account
+
+    @app.post("/api/accounts/{account_id}/revoke")
+    def revoke(account_id: str, auth=Depends(admin), db: Session = Depends(database)):
+        """Revokes an account and permanently revokes all its devices."""
+        return revoke_account(db, account_id, auth[0].id)
 
     @app.post("/api/accounts/{account_id}/restore")
     def restore_revoked_account(

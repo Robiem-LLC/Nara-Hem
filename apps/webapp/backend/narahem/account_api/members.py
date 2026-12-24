@@ -93,22 +93,18 @@ def install(
             ]
         }
 
-    @app.post("/api/invitations", status_code=201)
-    def invite(
-        body: InvitationInput,
-        request: Request,
-        auth=Depends(admin),
-        db: Session = Depends(database),
-    ):
-        """Invites someone by email, phone number or both. The invitation goes to each."""
+    def invite_contact(db, request, contact_value, phone_value=None):
+        """Invites someone by email, phone number or both, and returns what was sent. Shared by
+        the admin's invite form and Home Assistant.
+        """
         rate(request, "invite", 20)
-        kind, value = contact(body.email)
+        kind, value = contact(contact_value)
         email = value if kind == "email" else None
         phone = value if kind == "phone" else None
-        if body.phone and body.phone.strip():
+        if phone_value and phone_value.strip():
             if phone:
                 raise HTTPException(422, "Enter the email address first, then the phone number")
-            phone = phone_number(body.phone)
+            phone = phone_number(phone_value)
         if phone and not texting_on(db):
             raise HTTPException(
                 409, "Set up text messages in Admin settings to invite by phone number"
@@ -123,11 +119,49 @@ def install(
         sent_to = queue(db, account)
         db.commit()
         if not sent_to:
-            return {"invited": True, "channels": sent_to, "delivery": "not_requested"}
+            return {
+                "invited": True,
+                "account_id": account.id,
+                "channels": sent_to,
+                "delivery": "not_requested",
+            }
         result = flush_mail(db)
         # Only this invitation's problems, e.g. Textbelt refusing the text, for the invite screen.
         problems = result.pop("failed", {}).get(account.id, {})
-        return {"invited": True, "channels": sent_to, **result, "problems": problems}
+        return {
+            "invited": True,
+            "account_id": account.id,
+            "channels": sent_to,
+            **result,
+            "problems": problems,
+        }
+
+    def resend_to(db, request, account_id):
+        """Sends a pending member their invitation again and returns what was sent."""
+        rate(request, "invite", 20)
+        account = db.get(Account, account_id)
+        if not account or account.status != "pending":
+            raise HTTPException(404, "No pending invitation for this member")
+        sent_to = queue(db, account)
+        db.commit()
+        if not sent_to:
+            raise HTTPException(409, "Set up email or text messages to send invitations")
+        result = flush_mail(db)
+        problems = result.pop("failed", {}).get(account.id, {})
+        return {"channels": sent_to, **result, "problems": problems}
+
+    # Home Assistant invites through the same code (home_assistant.py).
+    app.state.invite_contact, app.state.resend_invitation = invite_contact, resend_to
+
+    @app.post("/api/invitations", status_code=201)
+    def invite(
+        body: InvitationInput,
+        request: Request,
+        auth=Depends(admin),
+        db: Session = Depends(database),
+    ):
+        """Invites someone by email, phone number or both. The invitation goes to each."""
+        return invite_contact(db, request, body.email, body.phone)
 
     @app.post("/api/invitation-requests", status_code=202)
     def request_invitation(
@@ -188,17 +222,7 @@ def install(
         account_id: str, request: Request, auth=Depends(admin), db: Session = Depends(database)
     ):
         """Sends a pending member their invitation again: the email link and the text."""
-        rate(request, "invite", 20)
-        account = db.get(Account, account_id)
-        if not account or account.status != "pending":
-            raise HTTPException(404, "No pending invitation for this member")
-        sent_to = queue(db, account)
-        db.commit()
-        if not sent_to:
-            raise HTTPException(409, "Set up email or text messages to send invitations")
-        result = flush_mail(db)
-        problems = result.pop("failed", {}).get(account.id, {})
-        return {"channels": sent_to, **result, "problems": problems}
+        return resend_to(db, request, account_id)
 
     @app.post("/api/accounts/{account_id}/password-reset", status_code=202)
     def admin_send_password_reset(

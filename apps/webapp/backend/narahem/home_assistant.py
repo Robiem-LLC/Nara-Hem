@@ -5,7 +5,10 @@ The Nära Hem integration for Home Assistant (custom_components/narahem at the t
 repository) signs in with that key and asks /api/home-assistant/v1/household every 30 seconds.
 It gets what the admin's browser sees of those members: where their phone is, the saved place
 they're at, whether they're driving, their last trip, their battery and the household alerts
-about them. It can also ring their phones.
+about them. It can also ring their phones, list their trips with routes and, if the admin ticks
+"manage" on the key, invite, re-invite and revoke members and change who it sees, using the same
+code as Admin settings. Revoking someone stops their phones at once; tidying the encryption list
+afterwards still needs an admin's browser, since the server can't sign it.
 
 Only a digest of each key is stored. Revoking a key, or the admin who made it no longer being
 an active admin, ends it at once.
@@ -27,7 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from narahem import household_alerts, server_ring
-from narahem.app import digest, trusted_accounts
+from narahem.app import account_trusted, digest, trusted_accounts
 from narahem.data_service import DAY, audit
 from narahem.models import (
     Account,
@@ -40,7 +43,13 @@ from narahem.models import (
     ServiceState,
     Settings,
 )
-from narahem.schemas import HomeAssistantKeyInput, HomeAssistantMembersInput, RingInput
+from narahem.schemas import (
+    HomeAssistantInviteInput,
+    HomeAssistantKeyChange,
+    HomeAssistantKeyInput,
+    HomeAssistantMembersInput,
+    RingInput,
+)
 
 PREFIX = "nhha_"
 INTERNAL_HOSTS = "NARAHEM_INTERNAL_HOSTS"
@@ -48,6 +57,9 @@ API = "/api/home-assistant/v1/"
 # A phone counts as driving while its latest fix is part of a trip and no older than this.
 DRIVING_SECONDS = 600
 PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
+# Trips Home Assistant may ask for at once, and the most points sent for each route.
+TRIP_LIMIT = 200
+ROUTE_POINTS = 300
 
 
 def internal_hosts():
@@ -105,6 +117,7 @@ def install(
             "id": key.id,
             "name": key.name,
             "members": [m for m in json.loads(key.members) if m in names],
+            "manage": key.manage,
             "created": key.created,
             "last_used": key.last_used,
         }
@@ -143,6 +156,7 @@ def install(
             name=body.name.strip() or "Home Assistant",
             token=digest(token),
             members=json.dumps(chosen(db, body.members)),
+            manage=body.manage,
             created=time.time(),
         )
         db.add(key)
@@ -153,15 +167,18 @@ def install(
     @app.put("/api/home-assistant/keys/{key_id}")
     def home_assistant_members(
         key_id: str,
-        body: HomeAssistantMembersInput,
+        body: HomeAssistantKeyChange,
         auth=Depends(admin),
         db: Session = Depends(database),
     ):
-        """Changes the members a key may see. Home Assistant notices within 30 seconds."""
+        """Changes the members a key may see and whether it may manage members. Home Assistant
+        notices within 30 seconds.
+        """
         key = db.get(HomeAssistantKey, key_id)
         if not key:
             raise HTTPException(404, "That Home Assistant key no longer exists")
         key.members = json.dumps(chosen(db, body.members))
+        key.manage = body.manage
         audit(db, "home_assistant.members", auth[0].id, key.id)
         db.commit()
         return status(db)
@@ -216,31 +233,50 @@ def install(
         except (HTTPException, KeyError, ValueError):
             return sender, None
 
+    def trips(db, account_id, since=0, limit=1, routes=False):
+        """Returns a member's finished trips that ended after since (milliseconds), newest first,
+        with where they started and ended and, if asked, each route (thinned out).
+        """
+        rows = list(
+            db.scalars(
+                select(IndexedTrip)
+                .where(
+                    IndexedTrip.account_id == account_id,
+                    IndexedTrip.status.in_(("ready", "raw")),
+                    IndexedTrip.encrypted_trip.is_not(None),
+                    IndexedTrip.ended_at > since,
+                )
+                .order_by(IndexedTrip.ended_at.desc())
+                .limit(limit)
+            )
+        )
+        decrypted = [json.loads(cipher.decrypt(row.encrypted_trip.encode())) for row in rows]
+        labels = trip_endpoint_labels(db, rows, decrypted) if rows else {}
+        found = []
+        for row, trip in zip(rows, decrypted):
+            names = labels.get(row.event_id, {})
+            item = {
+                "id": row.event_id,
+                "started_at": row.started_at,
+                "ended_at": row.ended_at,
+                "distance_m": trip.get("distance_m"),
+                "max_speed_mps": trip.get("max_speed_mps"),
+                "start": names.get("start_label"),
+                "end": names.get("end_label"),
+            }
+            if routes:
+                route = trip.get("route") or []
+                thin = route[:: max(1, -(-len(route) // ROUTE_POINTS))]
+                if route and thin[-1] != route[-1]:
+                    thin.append(route[-1])
+                item["route"] = thin
+            found.append(item)
+        return found
+
     def last_trip(db, account_id):
         """Returns a member's latest finished trip, or None."""
-        row = db.scalar(
-            select(IndexedTrip)
-            .where(
-                IndexedTrip.account_id == account_id,
-                IndexedTrip.status.in_(("ready", "raw")),
-                IndexedTrip.encrypted_trip.is_not(None),
-            )
-            .order_by(IndexedTrip.ended_at.desc())
-            .limit(1)
-        )
-        if not row:
-            return None
-        trip = json.loads(cipher.decrypt(row.encrypted_trip.encode()))
-        labels = trip_endpoint_labels(db, [row], [trip]).get(row.event_id, {})
-        return {
-            "id": row.event_id,
-            "started_at": row.started_at,
-            "ended_at": row.ended_at,
-            "distance_m": trip.get("distance_m"),
-            "max_speed_mps": trip.get("max_speed_mps"),
-            "start": labels.get("start_label"),
-            "end": labels.get("end_label"),
-        }
+        latest = trips(db, account_id)
+        return latest[0] if latest else None
 
     def member(db, account_id, name, places, now):
         """Returns everything Home Assistant shows about one member."""
@@ -323,7 +359,7 @@ def install(
                 "name": db.get(Settings, 1).household,
                 "address": app.state.public_url,
             },
-            "key": {"id": key.id, "name": key.name},
+            "key": {"id": key.id, "name": key.name, "manage": key.manage},
             "places": [{k: p[k] for k in ("id", "name", "lat", "lon", "radius")} for p in places],
             "members": [member(db, a, n, places, now) for a, n in names.items()],
             "alerts": alerts(db, names),
@@ -376,3 +412,117 @@ def install(
         audit(db, "home_assistant.ring", key.account_id, account_id)
         db.commit()
         return {"status": "ringing"}
+
+    @app.get(API + "members/{account_id}/trips")
+    def home_assistant_trips(
+        account_id: str,
+        days: int = 7,
+        key=Depends(key_for),
+        db: Session = Depends(database),
+    ):
+        """Returns a member's trips of the last days (up to the server's retention), newest
+        first, with their routes.
+        """
+        if account_id not in visible(db, key):
+            raise HTTPException(404, "No such member")
+        retention = db.get(ServiceState, 1).retention_days
+        days = max(1, min(days, retention))
+        since = int((time.time() - days * DAY) * 1000)
+        return {
+            "days": days,
+            "trips": trips(db, account_id, since, limit=TRIP_LIMIT, routes=True),
+        }
+
+    def manager(key=Depends(key_for)):
+        """Returns the key, raising a 403 unless the admin let it manage members."""
+        if not key.manage:
+            raise HTTPException(
+                403,
+                "This key can't manage members. In Nära Hem's Admin settings, tick \"Also let "
+                'Home Assistant invite and remove members" on the key.',
+            )
+        return key
+
+    @app.get(API + "accounts")
+    def home_assistant_accounts(key=Depends(manager), db: Session = Depends(database)):
+        """Returns everyone in the household for Home Assistant's member list: invited, active
+        and revoked, with their phones and whether this key shows them.
+        """
+        shown = set(json.loads(key.members))
+        found = []
+        for account in db.scalars(select(Account).order_by(Account.role, Account.username)):
+            phones = [
+                {
+                    "platform": json.loads(d.registration).get("platform"),
+                    "status": d.status,
+                    "seen": d.seen or None,
+                }
+                for d in db.scalars(
+                    select(ClientDevice).where(ClientDevice.account_id == account.id)
+                )
+                if json.loads(d.registration).get("platform") in ("ios", "android")
+            ]
+            found.append(
+                {
+                    "id": account.id,
+                    "name": member_name(db, account.id, fallback=None),
+                    "email": account.email,
+                    "phone": account.phone,
+                    "role": account.role,
+                    "status": account.status,
+                    "confirmed": account_trusted(account, db),
+                    "phones": phones,
+                    "shown": account.id in shown,
+                }
+            )
+        return {"accounts": found}
+
+    @app.put(API + "members")
+    def home_assistant_show(
+        body: HomeAssistantMembersInput,
+        key=Depends(manager),
+        db: Session = Depends(database),
+    ):
+        """Changes who this key shows in Home Assistant."""
+        key.members = json.dumps(chosen(db, body.members))
+        audit(db, "home_assistant.members", key.account_id, key.id)
+        db.commit()
+        return {"members": json.loads(key.members)}
+
+    @app.post(API + "invitations", status_code=201)
+    def home_assistant_invite(
+        body: HomeAssistantInviteInput,
+        request: Request,
+        key=Depends(manager),
+        db: Session = Depends(database),
+    ):
+        """Invites someone by email or phone number, as Admin settings does, and shows them in
+        Home Assistant once they've joined.
+        """
+        result = app.state.invite_contact(db, request, body.contact)
+        key.members = json.dumps(sorted({*json.loads(key.members), result["account_id"]}))
+        audit(db, "home_assistant.invited", key.account_id, result["account_id"])
+        db.commit()
+        return result
+
+    @app.post(API + "accounts/{account_id}/invitation", status_code=202)
+    def home_assistant_resend(
+        account_id: str,
+        body: RingInput,
+        request: Request,
+        key=Depends(manager),
+        db: Session = Depends(database),
+    ):
+        """Sends a pending member their invitation again."""
+        return app.state.resend_invitation(db, request, account_id)
+
+    @app.post(API + "accounts/{account_id}/revoke")
+    def home_assistant_revoke_member(
+        account_id: str,
+        body: RingInput,
+        key=Depends(manager),
+        db: Session = Depends(database),
+    ):
+        """Revokes a member: their sign-in and phones stop at once."""
+        audit(db, "home_assistant.revoked_member", key.account_id, account_id)
+        return app.state.revoke_account(db, account_id, key.account_id)

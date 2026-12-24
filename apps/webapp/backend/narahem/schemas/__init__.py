@@ -24,7 +24,13 @@ from .devices import (
     SubscribeInput,
 )
 from .find_phone import FindCapabilityInput, FindCommandBody, FindCommandInput, FindReportInput
-from .home_assistant import HomeAssistantKeyInput, HomeAssistantMembersInput, RingInput
+from .home_assistant import (
+    HomeAssistantInviteInput,
+    HomeAssistantKeyChange,
+    HomeAssistantKeyInput,
+    HomeAssistantMembersInput,
+    RingInput,
+)
 from .records import AudienceInput, Recipient, RecordBody, RecordInput, RetentionInput, SharingInput
 from .settings import APNsConfig, MailInput, PushConfig, PushTestInput
 
@@ -58,6 +64,8 @@ __all__ = [
     "FindCommandBody",
     "FindCommandInput",
     "FindReportInput",
+    "HomeAssistantInviteInput",
+    "HomeAssistantKeyChange",
     "HomeAssistantKeyInput",
     "HomeAssistantMembersInput",
     "RingInput",
