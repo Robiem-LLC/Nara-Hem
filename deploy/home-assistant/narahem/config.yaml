@@ -1,7 +1,7 @@
 # The Nära Hem server as a Home Assistant add-on. See DOCS.md, and docs/home-assistant.md for
 # the integration that shows the household in Home Assistant.
 name: Nära Hem
-version: '1.0.5-test.2'
+version: '1.0.5-test.3'
 slug: narahem
 description: Self-hosted household location sharing, run by Home Assistant
 url: https://github.com/Robiem-LLC/Nara-Hem
