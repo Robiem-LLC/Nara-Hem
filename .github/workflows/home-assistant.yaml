@@ -41,4 +41,5 @@ jobs:
         working-directory: tests/home_assistant
         run: ../../.venv-ha/bin/python -m pytest -q -p no:cacheprovider
       - name: Check the integration with hassfest
-        run: docker run --rm -v "$PWD/custom_components:/github/workspace" ghcr.io/home-assistant/hassfest
+        # hassfest looks for custom_components/<name> in the folder it is given.
+        run: docker run --rm -v "$PWD:/github/workspace" ghcr.io/home-assistant/hassfest
