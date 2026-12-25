@@ -17,7 +17,9 @@ in; this key is only for your server's web app.
      OpenStreetMap).
 3. **APIs & Services → Credentials → Create credentials → API key**, then edit the key:
    - **Application restrictions → Websites**: add your server's address followed by `/*`, e.g.
-     `https://family.example.com/*`.
+     `https://family.example.com/*`. If you use the Nära Hem page in Home Assistant, add your
+     Home Assistant address too, e.g. `https://homeassistant.example.com/*`: the page uses the
+     same key.
    - **API restrictions → Restrict key**: tick the APIs from step 2.
    - **Save**.
 4. Optional but sensible: under each API's **Quotas**, set a daily limit so a mistake can never cost
@@ -26,7 +28,8 @@ in; this key is only for your server's web app.
 ## Use it
 
 1. Add `NARAHEM_GOOGLE_MAPS_API_KEY` with the key to your stack's environment variables and
-   redeploy.
+   redeploy. With the Home Assistant add-on, set **Google Maps key** on its Configuration tab and
+   restart it.
 2. Reload the web app. On the household map, **Load Google Maps** now appears instead of **Load
    OpenStreetMap tiles**.
 

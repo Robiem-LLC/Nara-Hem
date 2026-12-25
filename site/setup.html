@@ -339,6 +339,41 @@
           </p>
         </section>
 
+        <section id="home-assistant">
+          <h2>Optional: Home Assistant</h2>
+          <p>
+            Show your household in Home Assistant: each member you choose becomes a device with
+            their location, place, driving, battery, latest trip, alerts and a button that rings
+            their phone, and a {{name}} page in the sidebar shows the map, trips, places, members
+            and the main settings.
+          </p>
+          <ol>
+            <li>
+              In Home Assistant, install the {{name}} integration with HACS (add this repository
+              under <strong>Custom repositories</strong> as an <strong>Integration</strong>) and
+              restart Home Assistant.
+            </li>
+            <li>
+              In the web app, open <strong>Admin settings → Home Assistant</strong>, tick who Home
+              Assistant may see and choose <strong>Make key</strong>. Tick
+              <strong>Also let Home Assistant manage members, places and settings</strong> to use
+              the page for those too.
+            </li>
+            <li>
+              In Home Assistant, go to
+              <strong>Settings → Devices &amp; services → Add integration</strong>, choose {{name}},
+              and enter your server's address and the key.
+            </li>
+          </ol>
+          <p>
+            Running Home Assistant OS on a 64-bit Intel or AMD machine? Home Assistant can run the
+            server itself as an add-on instead of the Portainer stack: add this repository under
+            <strong>Settings → Add-ons → Add-on store → ⋮ → Repositories</strong>, install {{name}},
+            set its public address and start it. Home Assistant then finds the server on its own.
+            See the <a href="{{github}}/blob/main/docs/home-assistant.md">Home Assistant guide</a>.
+          </p>
+        </section>
+
         <section>
           <h2>Keeping it running</h2>
           <ul>

@@ -4,6 +4,9 @@ One server is one household: Nära Hem and its PostgreSQL database, running in D
 running, [first-time setup](../docs/setup.md) walks you through the household, email and phones.
 If something goes wrong, see [troubleshooting](../docs/troubleshooting.md).
 
+Running Home Assistant OS? The server can run as a Home Assistant add-on instead, with no Docker
+stack of its own: see [Home Assistant](../docs/home-assistant.md#run-the-server-inside-home-assistant-add-on).
+
 ## Before you start
 
 - **An always on computer running Docker**.

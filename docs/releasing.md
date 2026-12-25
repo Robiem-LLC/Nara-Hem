@@ -54,7 +54,12 @@ variables** → **Actions** → **Variables**): `NARAHEM_IOS_APP_URL` (TestFligh
 The [`VERSION`](../VERSION) file holds the version both apps show, such as `1.0.1`. To release a new
 one:
 
-1. Change `VERSION` on `dev` and check the builds there.
+1. Change `VERSION` on `dev`, and the same version in
+   [`custom_components/narahem/manifest.json`](../custom_components/narahem/manifest.json) and the
+   Home Assistant add-ons' `config.yaml` (`1.0.1` in
+   [`narahem`](../deploy/home-assistant/narahem/config.yaml), `1.0.1-dev` in
+   [`narahem-dev`](../deploy/home-assistant/narahem-dev/config.yaml)); a test checks they match.
+   Check the builds there.
 2. Merge `dev` into `main` and, in the same push, a `v1.0.1` tag on that commit, signed with a key
    in [`.github/allowed_signers`](../.github/allowed_signers), then run the releases above:
 

@@ -9,7 +9,9 @@ Android apps and the browser connect to it.
 - **Find my phone:** ring a household member's phone, if they've turned it on in the app.
 - **Alexa (optional):** "Alexa, ask Close to Home where Sam is."
 - **Home Assistant (optional):** chosen members as devices, with their location, place, trips,
-  battery, alerts and a button that rings their phone. See [docs/home-assistant.md](docs/home-assistant.md).
+  battery, alerts and a button that rings their phone, and a Nära Hem page in Home Assistant's
+  sidebar with the map, trips, places, members and the main settings. The server can also run as a
+  Home Assistant add-on. See [docs/home-assistant.md](docs/home-assistant.md).
 
 **Your household server can read everyone's locations, trips, saved places and profile photos.**
 See [what the server can see](docs/security-model.md#what-the-server-can-see). New phones and

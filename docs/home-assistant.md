@@ -80,14 +80,14 @@ like "when someone arrives home after a drive, turn on the porch light".
    address as type **Integration**, then install **Nära Hem** and restart Home Assistant. (Without
    HACS, copy `custom_components/narahem` into your Home Assistant `config/custom_components`.)
 2. **Make a key.** In Nära Hem's web app, open **Admin settings → Home Assistant**, tick the
-   members Home Assistant may see (and, if you like, **Also let Home Assistant invite and remove
-   members**) and choose **Make key**. Copy the key: it's shown once.
+   members Home Assistant may see (and, if you like, **Also let Home Assistant manage members,
+   places and settings**) and choose **Make key**. Copy the key: it's shown once.
 3. **Add the household.** In Home Assistant, go to **Settings → Devices & services → Add
    integration → Nära Hem**, and enter your server's address (the one you use in a browser) and
    the key.
 
 To change who Home Assistant sees, tick or untick members on the key in Admin settings and
-choose **Save members**; Home Assistant adds or greys out their devices within a minute.
+choose **Save**, or use the Members tab on the Nära Hem page; Home Assistant adds or greys out their devices within a minute.
 **Revoke** ends the key at once; Home Assistant then asks for a new one. A key also stops working
 if the account that made it is no longer the administrator.
 
@@ -98,7 +98,7 @@ separate Docker stack. Home Assistant backs it up with its own backups.
 
 1. In Home Assistant, go to **Settings → Add-ons → Add-on store** (newer versions call add-ons
    _apps_), open ⋮ → **Repositories** and add this repository's address.
-2. Install **Nära Hem**. On its **Configuration** tab, set **Public address** to the `https://`
+2. Install **Nära Hem**, then the integration (step 1 of [Set it up](#set-it-up)). On its **Configuration** tab, set **Public address** to the `https://`
    address your household's phones will use: your reverse proxy, Cloudflare Tunnel or similar
    must forward it to port 8080 on the Home Assistant machine.
 3. Start it, open the **Log** tab and copy the first-run setup token, then open the public
@@ -118,6 +118,36 @@ Things to know about the add-on:
 - Behind a reverse proxy or tunnel, Home Assistant 2026.12 and later keeps its own proxy
   settings in **Settings → System → Network**, not in `configuration.yaml`; Home Assistant
   answers "400: Bad Request" until the proxy is trusted there.
+
+## Test builds (dev)
+
+The repository has a second add-on, **Nära Hem (dev)**, which runs the server image built from the
+`dev` branch, for trying changes before a release. It's marked experimental, so Home Assistant
+only lists it with **Advanced mode** turned on in your user profile. Use it with a test household,
+not your everyday one.
+
+- **Before a release has the add-ons**, add the repository as
+  `https://github.com/Robiem-LLC/Nara-Hem#dev` (the `#dev` picks the branch).
+- **Install the integration from `dev` too**, so it matches the server. With the **Terminal &
+  SSH** add-on:
+
+  ```bash
+  cd /homeassistant 2>/dev/null || cd /config
+  wget -qO- https://codeload.github.com/Robiem-LLC/Nara-Hem/tar.gz/refs/heads/dev | tar xz
+  mkdir -p custom_components && rm -rf custom_components/narahem
+  cp -r Nara-Hem-dev/custom_components/narahem custom_components/ && rm -rf Nara-Hem-dev
+  ha core restart
+  ```
+
+- **Updating:** **Rebuild** on the add-on's Info tab fetches the newest dev image; Home Assistant
+  only offers an update when the version changes, at releases. Run the commands above again for
+  the integration.
+- **No way back:** a database that a newer build has upgraded can't be used by an older one. Keep
+  a Home Assistant backup of the add-on if you want to return to a release.
+- Both add-ons use port 8080. To run both, change one's port on its Configuration tab.
+
+The same `dev` build also runs as an ordinary container: set `NARAHEM_TAG=dev` in the Portainer
+stack or Compose file ([`deploy/`](../deploy)).
 
 ## If something's wrong
 

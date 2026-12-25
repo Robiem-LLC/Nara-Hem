@@ -198,6 +198,7 @@
     ios: 'map',
     android: 'map',
     alexa: 'map',
+    homeassistant: 'map',
   };
   const NAV = {
     'open-map': 'map',
@@ -208,6 +209,7 @@
     'open-ios': 'ios',
     'open-android': 'android',
     'open-alexa': 'alexa',
+    'open-homeassistant': 'homeassistant',
   };
   const NAME = SITE.name || 'Nära Hem';
 
@@ -249,7 +251,7 @@
         `playsinline preload="metadata" aria-label="${escape(label)}"></video></div></figure>`
       : '';
 
-  /** The extra screens that aren't part of the web app: the phone apps and Alexa. */
+  /** The extra screens that aren't part of the web app: the phone apps, Alexa and Home Assistant. */
   const EXTRA = {
     ios: () => `
       <section class="card site-app">
@@ -329,6 +331,41 @@
           <div class="links site-alexa-badge">${storeBadge('alexa_skill')}</div>
         </div>
       </section>`,
+    homeassistant: () => `
+      <section class="card site-app site-alexa">
+        <div>
+          <p class="eyebrow">Home Assistant integration</p>
+          <h2>Your household in Home Assistant</h2>
+          <div class="site-ha" aria-label="Example Home Assistant entities">
+            <p class="site-ha-tabs"><b>${escape(NAME)}</b> Map · Trips · Places · Members · Settings</p>
+            <ul>
+              <li><code>device_tracker.maya</code><span>Lincoln Middle School</span></li>
+              <li><code>binary_sensor.alex_driving</code><span>Driving · 34 mph</span></li>
+              <li><code>sensor.grandma_rosa_battery</code><span>83%</span></li>
+              <li><code>event.leo_alerts</code><span>Leo arrived at Home</span></li>
+              <li><code>button.leo_ring_phone</code><span>Ring phone</span></li>
+            </ul>
+          </div>
+        </div>
+        <div>
+          <h3>How it works</h3>
+          <ul>
+            <li>Each member you choose becomes a device: where they are, their place, driving,
+            battery, latest trip, alerts and a button that rings their phone.</li>
+            <li>A ${escape(NAME)} page in the sidebar shows the map, trips, places, members and
+            the main settings, so Home Assistant administrators rarely need the web app.</li>
+            <li>Alerts fire on Home Assistant's event bus, for automations like turning on the
+            porch light when someone gets home.</li>
+            <li>Run the server itself as a Home Assistant add-on, or point the integration at
+            your existing server.</li>
+            <li>Off until your server's administrator makes a key, which they can revoke at any
+            time.</li>
+          </ul>
+          <div class="links">
+            ${linkButton('Home Assistant setup guide', SITE.github && SITE.github + '/blob/main/docs/home-assistant.md', true)}
+          </div>
+        </div>
+      </section>`,
   };
 
   /** The short description shown under each screen. */
@@ -375,6 +412,11 @@
       'Alexa integration',
       'An optional skill that answers where household members are and rings their phones, ' +
         'from your own server.',
+    ],
+    homeassistant: [
+      'Home Assistant integration',
+      'Optional: the household in Home Assistant, for dashboards and automations, with the ' +
+        'server running as an add-on if you like.',
     ],
   };
 
@@ -462,7 +504,8 @@
       'beforeend',
       '<button id="open-ios" class="secondary">iPhone</button>' +
         '<button id="open-android" class="secondary">Android</button>' +
-        '<button id="open-alexa" class="secondary">Alexa</button>',
+        '<button id="open-alexa" class="secondary">Alexa</button>' +
+        '<button id="open-homeassistant" class="secondary">Home Assistant</button>',
     );
   }
 

@@ -1,0 +1,29 @@
+# The Nära Hem server from the dev branch, for testing before a release. The same as the add-on
+# in ../narahem but on the :dev image. Keep the two in step apart from these first lines and the
+# Dockerfile's image.
+name: Nära Hem (dev)
+version: '1.0.5-dev'
+slug: narahem_dev
+description: Test builds of Nära Hem from the dev branch. Not for your everyday household.
+stage: experimental
+url: https://github.com/Robiem-LLC/Nara-Hem
+# The server image is only built for 64-bit Intel and AMD machines.
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+# To tell Home Assistant where the server is, so the integration only needs a key.
+hassio_api: true
+discovery:
+  - narahem
+ports:
+  8080/tcp: 8080
+ports_description:
+  8080/tcp: Nära Hem. Put your HTTPS proxy or tunnel in front of it, not the internet.
+options:
+  public_url: ''
+  google_maps_api_key: ''
+schema:
+  public_url: url
+  google_maps_api_key: password?

@@ -101,6 +101,39 @@ main {
   background: #1b5e8a;
   border-bottom-left-radius: 4px;
 }
+.site-ha {
+  margin-top: 14px;
+  border-radius: 12px;
+  border: 1px solid #ffffff1a;
+  background: #111827;
+  overflow: hidden;
+}
+.site-ha-tabs {
+  margin: 0;
+  padding: 10px 14px;
+  background: #03a9f4;
+  color: #fff;
+}
+.site-ha-tabs b {
+  margin-right: 8px;
+}
+.site-ha ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.site-ha li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid #ffffff12;
+  line-height: 1.4;
+}
+.site-ha code {
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
 .site-about {
   margin: 22px 0 8px;
   padding: 18px 20px;

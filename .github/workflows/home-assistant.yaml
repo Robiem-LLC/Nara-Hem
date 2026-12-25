@@ -10,6 +10,7 @@ on:
     paths:
       - 'custom_components/**'
       - 'tests/home_assistant/**'
+      - 'deploy/home-assistant/**'
       - 'hacs.json'
       - 'VERSION'
       - '.github/workflows/home-assistant.yaml'

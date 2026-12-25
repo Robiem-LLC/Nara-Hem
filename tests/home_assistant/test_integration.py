@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+import yaml
 from conftest import KEY, URL
 from homeassistant import config_entries
 from homeassistant.const import CONF_URL, STATE_UNAVAILABLE
@@ -23,6 +24,7 @@ from custom_components.narahem.const import ALERT_EVENT, API, CONF_KEY, DOMAIN
 
 HOUSEHOLD = URL + API + "household"
 ROOT = Path(__file__).resolve().parents[2]
+ADDONS = ROOT / "deploy/home-assistant"
 
 
 async def add_entry(hass: HomeAssistant, aioclient_mock, household) -> MockConfigEntry:
@@ -366,3 +368,35 @@ async def test_managing_members_passes_on_the_servers_answer(
     await client.send_json_auto_id({"type": "narahem/household", "entry_id": "no-such-entry"})
     reply = await client.receive_json()
     assert reply["error"]["code"] == "not_found"
+
+
+def test_the_add_ons_follow_the_release_version() -> None:
+    version = (ROOT / "VERSION").read_text().strip()
+    release = yaml.safe_load((ADDONS / "narahem/config.yaml").read_text())
+    dev = yaml.safe_load((ADDONS / "narahem-dev/config.yaml").read_text())
+    assert release["version"] == version
+    assert dev["version"] == version + "-dev"
+
+
+def test_the_dev_add_on_matches_the_release_add_on() -> None:
+    release = yaml.safe_load((ADDONS / "narahem/config.yaml").read_text())
+    dev = yaml.safe_load((ADDONS / "narahem-dev/config.yaml").read_text())
+    own = {"name", "version", "slug", "description", "stage"}
+    assert {k: v for k, v in dev.items() if k not in own} == {
+        k: v for k, v in release.items() if k not in own
+    }
+    assert dev["stage"] == "experimental"
+    for name in ("run.py", "translations/en.yaml", "icon.png"):
+        assert (ADDONS / "narahem-dev" / name).read_bytes() == (
+            ADDONS / "narahem" / name
+        ).read_bytes(), name
+
+    def build(folder):
+        lines = (ADDONS / folder / "Dockerfile").read_text().splitlines()
+        return [line for line in lines if not line.startswith(("#", "FROM "))], [
+            line for line in lines if line.startswith("FROM ")
+        ]
+
+    assert build("narahem")[0] == build("narahem-dev")[0]
+    assert build("narahem")[1] == ["FROM ghcr.io/robiem-llc/nara-hem:latest"]
+    assert build("narahem-dev")[1] == ["FROM ghcr.io/robiem-llc/nara-hem:dev"]
