@@ -265,11 +265,12 @@ jobs:
         # site keeps the published Home Assistant video (see below) instead of failing.
         run: |
           set +e
-          # The job's Python is a virtual environment, so uv goes into it.
+          # The job's Python is a virtual environment, so uv goes into it; Home Assistant gets its
+          # own, with Python 3.14, named explicitly since uv would otherwise use the job's.
           film() {
             python3 -m pip install --quiet uv==0.11.32 &&
               python3 -m uv venv --quiet --python 3.14 "$RUNNER_TEMP/homeassistant" &&
-              VIRTUAL_ENV="$RUNNER_TEMP/homeassistant" python3 -m uv pip install --quiet -r tools/showcase/homeassistant-requirements.txt &&
+              python3 -m uv pip install --quiet --python "$RUNNER_TEMP/homeassistant/bin/python" -r tools/showcase/homeassistant-requirements.txt &&
               NARAHEM_SHOWCASE_HASS="$RUNNER_TEMP/homeassistant/bin/hass" python3 tools/showcase/run.py homeassistant "$RUNNER_TEMP/recording"
           }
           if film > "$RUNNER_TEMP/homeassistant.log" 2>&1; then
