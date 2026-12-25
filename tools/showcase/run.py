@@ -3,10 +3,15 @@
     python tools/showcase/run.py web OUTPUT_FOLDER       the web app, in a real browser
     python tools/showcase/run.py phones OUTPUT_FOLDER    the iPhone and Android apps (Mac only)
     python tools/showcase/run.py setup OUTPUT_FOLDER     the web setup steps on a new server
+    python tools/showcase/run.py homeassistant OUTPUT_FOLDER
+                                                         the Nära Hem page in Home Assistant
 
 Needs the backend's Python requirements plus Pillow, and the web frontend's
 node_modules (for Playwright and the built browser bundle). Set
 NARAHEM_SHOWCASE_MAPS_KEY to film Google Maps instead of OpenStreetMap.
+
+`homeassistant` also needs Home Assistant (tools/showcase/homeassistant-requirements.txt,
+Python 3.14): set NARAHEM_SHOWCASE_HASS to its `hass` command.
 
 `phones` also needs cloudflared (the apps only connect over HTTPS, so the server is
 reached through a temporary Cloudflare quick tunnel), a booted iPhone simulator and
@@ -17,6 +22,7 @@ Android emulator with the app installed (adb on PATH).
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,6 +50,10 @@ from scenario import (
 )
 
 HERE = Path(__file__).resolve().parent
+REPOSITORY = HERE.parent.parent
+# Home Assistant's own port: setting another one makes it ask to confirm the change on screen.
+HASS_PORT = 8123
+HASS_USER, HASS_PASSWORD = "showcase", "showcase-home-assistant"
 
 
 def recorder(stage, server, profile, output, **extra):
@@ -193,6 +203,126 @@ def web(output):
             stop.set()
             server.stop()
     summarize(output)
+
+
+def start_home_assistant(folder):
+    """Starts a new Home Assistant at the showcase family's home with the integration installed,
+    onboards it and returns its process and an access token.
+    """
+    config = folder / "homeassistant"
+    shutil.copytree(REPOSITORY / "custom_components/narahem", config / "custom_components/narahem")
+    lat, lon = PLACES["Home"]
+    # Only what the page needs: the frontend (with onboarding and config) and the map.
+    (config / "configuration.yaml").write_text(
+        "homeassistant:\n  name: Home\n"
+        f"  latitude: {lat}\n  longitude: {lon}\n  elevation: 20\n"
+        "  unit_system: us_customary\n  time_zone: America/Los_Angeles\n"
+        "  country: US\n  currency: USD\n"
+        "frontend:\nconfig:\nmap:\n"
+    )
+    log = (folder / "homeassistant.log").open("w")
+    process = subprocess.Popen(
+        [os.environ["NARAHEM_SHOWCASE_HASS"], "-c", str(config)], stdout=log, stderr=log
+    )
+    origin = f"http://127.0.0.1:{HASS_PORT}"
+    with httpx.Client(base_url=origin, timeout=30) as ha:
+        for _ in range(300):
+            try:
+                if ha.get("/api/onboarding").status_code == 200:
+                    break
+            except httpx.HTTPError:
+                pass
+            if process.poll() is not None:
+                raise RuntimeError("Home Assistant stopped while starting")
+            time.sleep(1)
+        else:
+            raise RuntimeError("Home Assistant did not start")
+        user = ha.post(
+            "/api/onboarding/users",
+            json={
+                "client_id": origin + "/",
+                "name": "Showcase",
+                "username": HASS_USER,
+                "password": HASS_PASSWORD,
+                "language": "en",
+            },
+        )
+        user.raise_for_status()
+        token = ha.post(
+            "/auth/token",
+            data={
+                "grant_type": "authorization_code",
+                "code": user.json()["auth_code"],
+                "client_id": origin + "/",
+            },
+        ).json()["access_token"]
+        headers = {"Authorization": "Bearer " + token}
+        for step, body in (
+            ("core_config", {}),
+            ("analytics", {}),
+            ("integration", {"client_id": origin + "/", "redirect_uri": origin + "/"}),
+        ):
+            ha.post("/api/onboarding/" + step, json=body, headers=headers).raise_for_status()
+    return process, origin, token
+
+
+def add_household(origin, token, server, key):
+    """Adds the showcase household to Home Assistant and waits for the family's devices."""
+    headers = {"Authorization": "Bearer " + token}
+    with httpx.Client(base_url=origin, headers=headers, timeout=60) as ha:
+        flow = ha.post("/api/config/config_entries/flow", json={"handler": "narahem"}).json()
+        done = ha.post(
+            f"/api/config/config_entries/flow/{flow['flow_id']}",
+            json={"url": server.origin, "key": key},
+        ).json()
+        if done.get("type") != "create_entry":
+            raise RuntimeError(f"Home Assistant didn't add the household: {done}")
+        for _ in range(120):
+            trackers = [
+                s
+                for s in ha.get("/api/states").json()
+                if s["entity_id"].startswith("device_tracker.") and s["state"] != "unavailable"
+            ]
+            if len(trackers) >= len(MEMBERS):
+                return
+            time.sleep(1)
+    raise RuntimeError("The family's devices didn't appear in Home Assistant")
+
+
+def homeassistant(output):
+    """Records Nära Hem's page in Home Assistant, with the showcase family driving about."""
+    with tempfile.TemporaryDirectory(prefix="narahem-homeassistant-") as folder:
+        folder = Path(folder)
+        server, phones, profile, _demo = household(folder, output)
+        accounts = [server.account_id(email) for _name, email, *_ in MEMBERS]
+        made = server.owner.post(
+            "/api/home-assistant/keys",
+            json={"name": "Home Assistant", "members": accounts, "manage": True},
+        )
+        made.raise_for_status()
+        process, origin, token = start_home_assistant(folder)
+        stop = None
+        try:
+            add_household(origin, token, server, made.json()["key"])
+            stop = start_drives(phones, 60)
+            env = dict(
+                os.environ,
+                SHOWCASE_HASS_ORIGIN=origin,
+                SHOWCASE_HASS_USER=HASS_USER,
+                SHOWCASE_HASS_PASSWORD=HASS_PASSWORD,
+                SHOWCASE_PROFILE=str(folder / "homeassistant-browser"),
+                SHOWCASE_OUTPUT=str(output),
+            )
+            subprocess.run(["node", str(HERE / "record.cjs"), "homeassistant"], env=env, check=True)
+        except Exception:
+            print((folder / "homeassistant.log").read_text()[-4000:], file=sys.stderr)
+            raise
+        finally:
+            if stop:
+                stop.set()
+            process.terminate()
+            process.wait(30)
+            server.stop()
 
 
 def copy_inbox(server, inbox, stop):
@@ -347,7 +477,12 @@ def phones_mode(output):
 
 
 if __name__ == "__main__":
-    modes = {"web": web, "phones": phones_mode, "setup": setup_series}
+    modes = {
+        "web": web,
+        "phones": phones_mode,
+        "setup": setup_series,
+        "homeassistant": homeassistant,
+    }
     if len(sys.argv) != 3 or sys.argv[1] not in modes:
         sys.exit(__doc__)
     destination = Path(sys.argv[2]).resolve()

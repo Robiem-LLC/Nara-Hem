@@ -43,3 +43,16 @@ jobs:
       - name: Check the integration with hassfest
         # hassfest looks for custom_components/<name> in the folder it is given.
         run: docker run --rm -v "$PWD:/github/workspace" ghcr.io/home-assistant/hassfest
+
+  # The checks the Marketplace (formerly HACS) runs before listing a repository: description,
+  # topics, issues, brand icon, manifest and hacs.json. A separate job, so the integration's own
+  # tests show their result even while a repository setting is missing.
+  marketplace:
+    if: github.repository == vars.NARAHEM_TRUSTED_REPOSITORY
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Marketplace (HACS) validation
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main, 2026-12
+        with:
+          category: integration

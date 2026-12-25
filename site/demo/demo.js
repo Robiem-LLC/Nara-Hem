@@ -251,6 +251,24 @@
         `playsinline preload="metadata" aria-label="${escape(label)}"></video></div></figure>`
       : '';
 
+  /** The Nära Hem page in Home Assistant, filmed with the same family, across the whole card. */
+  const homeAssistantVideo = () =>
+    SITE.media?.homeassistant
+      ? '<figure class="site-ha-video"><video src="media/homeassistant.mp4" ' +
+        'poster="media/homeassistant.png" autoplay muted loop playsinline preload="metadata" ' +
+        `aria-label="${escape(NAME)} in Home Assistant"></video></figure>`
+      : '';
+
+  /** Home Assistant's own badges, opening the integration or add-on in the visitor's Home Assistant. */
+  const homeAssistantBadges = () =>
+    Object.values(SITE.home_assistant || {})
+      .map(
+        (b) =>
+          `<a class="store-badge" href="${escape(b.link)}" target="_blank" rel="noopener">` +
+          `<img src="badges/${escape(b.image)}" alt="${escape(b.words)}" height="40" /></a>`,
+      )
+      .join('');
+
   /** The extra screens that aren't part of the web app: the phone apps, Alexa and Home Assistant. */
   const EXTRA = {
     ios: () => `
@@ -333,6 +351,7 @@
       </section>`,
     homeassistant: () => `
       <section class="card site-app site-alexa">
+        ${homeAssistantVideo()}
         <div>
           <p class="eyebrow">Home Assistant integration</p>
           <h2>Your household in Home Assistant</h2>
@@ -364,6 +383,7 @@
           <div class="links">
             ${linkButton('Home Assistant setup guide', SITE.github && SITE.github + '/blob/main/docs/home-assistant.md', true)}
           </div>
+          <div class="links site-alexa-badge">${homeAssistantBadges()}</div>
         </div>
       </section>`,
   };

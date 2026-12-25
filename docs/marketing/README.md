@@ -33,6 +33,15 @@ made by `store.py`: get new ones from
 [Google](https://play.google.com/intl/en_us/badges/) and
 [Amazon](https://developer.amazon.com/en-US/alexa/branding/alexa-guidelines/brand-guidelines/alexa-badges).
 
+Home Assistant's "My Home Assistant" badges, `home-assistant-integration.svg` ("Open integration
+on My Home Assistant") and `home-assistant-add-on.svg` ("Add app repository to My Home
+Assistant"), are copied unchanged from
+[home-assistant/my.home-assistant.io](https://github.com/home-assistant/my.home-assistant.io)
+(`public/badges/marketplace_repository.svg` and `supervisor_add_addon_repository.svg`, Apache
+License 2.0). The site links them to that service's redirects for this repository
+([`site/build.py`](../../site/build.py)), which open the integration or add the add-on
+repository in the visitor's own Home Assistant.
+
 ## Updating them
 
 - **Header and feature graphic:** `python tools/showcase/store.py art docs/marketing`

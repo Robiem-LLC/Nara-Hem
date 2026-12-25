@@ -183,6 +183,25 @@ def phone(recording, media, platform):
     )
 
 
+def homeassistant(recording, media):
+    """Cuts the Home Assistant recording from the moment the Nära Hem page is drawn."""
+    video = recording / "homeassistant.webm"
+    marks = recording / "homeassistant-chapters.json"
+    if not video.exists() or not marks.exists():
+        return
+    chapter = json.loads(marks.read_text())[0]
+    ffmpeg(
+        "-ss",
+        f"{chapter['start']:.2f}",
+        "-i",
+        str(video),
+        "-t",
+        f"{chapter['end'] - chapter['start']:.2f}",
+        *ENCODE,
+        str(media / "homeassistant.mp4"),
+    )
+
+
 def main(recording, media):
     """Cuts the showcase recording into the clips the site uses."""
     recording, media = Path(recording), Path(media)
@@ -214,6 +233,11 @@ def main(recording, media):
         except Exception as error:  # Likewise for its setup clip.
             (media / f"{platform}-setup.mp4").unlink(missing_ok=True)
             print(f"::warning title={platform} setup clip skipped::{error}", file=sys.stderr)
+    try:
+        homeassistant(recording, media)
+    except Exception as error:  # The site still builds, just without the Home Assistant clip.
+        (media / "homeassistant.mp4").unlink(missing_ok=True)
+        print(f"::warning title=Home Assistant clip skipped::{error}", file=sys.stderr)
     web_setup(recording, media)
     for still in recording.glob("*.png"):
         shutil.copy(still, media / still.name)

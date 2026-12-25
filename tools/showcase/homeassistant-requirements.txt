@@ -1,0 +1,5 @@
+# Home Assistant for filming the Nära Hem page (run.py homeassistant). Needs Python 3.14. The
+# same release as the integration's tests (tests/home_assistant/requirements.txt), with its
+# frontend.
+homeassistant==2026.10.4
+home-assistant-frontend==20260930.5

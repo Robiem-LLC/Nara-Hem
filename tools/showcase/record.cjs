@@ -1,6 +1,7 @@
 // Films the showcase household in a real browser. Driven by run.py.
 //   node record.cjs bootstrap   sign in and trust this browser as the first device
 //   node record.cjs tour        sign in again and film a tour of the app
+//   node record.cjs homeassistant  film the Nära Hem page in Home Assistant
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -15,13 +16,14 @@ const viewport = { width: 1280, height: 800 };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Launches the browser for recording in the showcase family's time zone. */
-async function open(video) {
+async function open(video, extra = {}) {
   // The showcase family lives in Portland, so the app shows Portland times.
   const options = {
     viewport,
     deviceScaleFactor: 1,
     timezoneId: 'America/Los_Angeles',
     locale: 'en-US',
+    ...extra,
   };
   if (env.SHOWCASE_BROWSER) options.executablePath = env.SHOWCASE_BROWSER;
   if (video) options.recordVideo = { dir: env.SHOWCASE_OUTPUT, size: viewport };
@@ -216,7 +218,63 @@ async function tour() {
   );
 }
 
-({ bootstrap, tour })[process.argv[2]]().catch((error) => {
+/**
+ * Films Nära Hem's page in Home Assistant, in Home Assistant's dark theme: everyone on the map,
+ * one person, a trip, the places and the members. The site shows it on its Home Assistant tab.
+ */
+async function homeassistant() {
+  const { context, page, tiles } = await open(true, { colorScheme: 'dark' });
+  const start = Date.now();
+  const now = () => (Date.now() - start) / 1000;
+  const panel = page.locator('narahem-panel');
+  const tab = (name) => panel.locator('nav button', { hasText: name }).click();
+  await page.goto(env.SHOWCASE_HASS_ORIGIN);
+  await page.getByLabel('Username').fill(env.SHOWCASE_HASS_USER);
+  await page.getByLabel('Password', { exact: true }).fill(env.SHOWCASE_HASS_PASSWORD);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/(lovelace|home|dashboard)/, { timeout: 60000 }).catch(() => {});
+  await pause(2000);
+  await page.goto(env.SHOWCASE_HASS_ORIGIN + '/narahem');
+  await panel.locator('.card.person').first().waitFor({ timeout: 60000 });
+  // Let the map tiles, photos and Home Assistant's "started" notice settle before the clip.
+  await pause(9000);
+  const begin = now();
+  await page.screenshot({ path: path.join(env.SHOWCASE_OUTPUT, 'homeassistant.png') });
+  await pause(4000);
+  await panel.locator('.card.person', { hasText: 'Alex' }).click();
+  await pause(3500);
+  await tab('Trips');
+  await panel.locator('[data-trip]').first().waitFor({ timeout: 30000 });
+  await pause(3000);
+  const trips = panel.locator('[data-trip]');
+  if ((await trips.count()) > 1) {
+    await trips.nth(1).click();
+    await pause(3000);
+  }
+  await tab('Places');
+  await pause(3000);
+  await panel.locator('[data-focus-place]', { hasText: 'Lincoln Middle School' }).click();
+  await pause(3000);
+  await tab('Members');
+  await panel.locator('[data-show]').first().waitFor({ timeout: 30000 });
+  await pause(3500);
+  await tab('Map');
+  await pause(4000);
+  const end = now();
+  const video = page.video();
+  await context.close();
+  fs.renameSync(await video.path(), path.join(env.SHOWCASE_OUTPUT, 'homeassistant.webm'));
+  fs.writeFileSync(
+    path.join(env.SHOWCASE_OUTPUT, 'homeassistant-chapters.json'),
+    JSON.stringify([{ name: 'homeassistant', start: begin, end }], null, 2),
+  );
+  fs.writeFileSync(
+    path.join(env.SHOWCASE_OUTPUT, 'homeassistant-tiles.txt'),
+    `loaded ${tiles.loaded}, failed ${tiles.failed}`,
+  );
+}
+
+({ bootstrap, tour, homeassistant })[process.argv[2]]().catch((error) => {
   console.error(error);
   process.exit(1);
 });

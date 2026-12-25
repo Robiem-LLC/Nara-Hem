@@ -1,7 +1,7 @@
 {
   "domain": "narahem",
   "name": "Nära Hem",
-  "codeowners": [],
+  "codeowners": ["@RobiemDev"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/Robiem-LLC/Nara-Hem/blob/main/docs/home-assistant.md",

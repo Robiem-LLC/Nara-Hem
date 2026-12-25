@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 from PIL import Image
@@ -52,6 +53,23 @@ SETUP_VIDEOS = {
 }
 
 PHONE_SETUP = (("ios-setup", "iPhone"), ("android-setup", "Android"))
+
+# Home Assistant's own "My Home Assistant" badges (docs/marketing/badges): the image, its words,
+# and the link it opens in the visitor's Home Assistant, from the repository's address.
+HOME_ASSISTANT_BADGES = {
+    "integration": (
+        "home-assistant-integration.svg",
+        "Open integration on My Home Assistant",
+        "https://my.home-assistant.io/redirect/marketplace_repository/"
+        "?owner={owner}&repository={repository}&category=integration",
+    ),
+    "add_on": (
+        "home-assistant-add-on.svg",
+        "Add app repository to My Home Assistant",
+        "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/"
+        "?repository_url={url}",
+    ),
+}
 
 
 # Addresses come from the build environment, not the repository: the site's own domain, the app
@@ -183,6 +201,21 @@ def phones_section(media, product):
     )
 
 
+def home_assistant_badges(github):
+    """Returns {name: (image, words, link)} for Home Assistant's badges, or {} without the
+    repository's GitHub address.
+    """
+    match = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+?)/?", github or "")
+    if not match:
+        return {}
+    owner, repository = match.groups()
+    url = urllib.parse.quote(f"https://github.com/{owner}/{repository}", safe="")
+    return {
+        name: (image, words, link.format(owner=owner, repository=repository, url=url))
+        for name, (image, words, link) in HOME_ASSISTANT_BADGES.items()
+    }
+
+
 def setup_video(media, name, label):
     """Returns a captioned setup video for the setup page, or nothing if it wasn't filmed."""
     if not (media / f"{name}.mp4").exists():
@@ -224,6 +257,12 @@ def main(media, output):
     for name, label in SETUP_VIDEOS.items():
         values["video_" + name.replace("-", "_")] = setup_video(media, name, label)
     values["video_setup_phones"] = phone_setup_videos(media)
+    badges = home_assistant_badges(config["github"])
+    values["home_assistant_badges"] = "".join(
+        f'<a class="store-badge" href="{html.escape(link)}" target="_blank" rel="noopener">'
+        f'<img src="badges/{image}" alt="{words}" height="40" /></a>'
+        for image, words, link in badges.values()
+    )
 
     if output.exists():
         shutil.rmtree(output)
@@ -264,10 +303,16 @@ def main(media, output):
             if (key := os.environ.get(GOOGLE_KEY, "").strip())
             else {}
         ),
-        "media": {name: (media / f"{name}.mp4").exists() for name in ("ios", "android")},
+        "media": {
+            name: (media / f"{name}.mp4").exists() for name in ("ios", "android", "homeassistant")
+        },
+        "home_assistant": {
+            name: {"image": image, "words": words, "link": link}
+            for name, (image, words, link) in home_assistant_badges(config["github"]).items()
+        },
     }
     (output / "demo" / "data.js").write_text("window.NARAHEM_DEMO = " + json.dumps(demo) + ";\n")
-    for name in ("ios", "android"):
+    for name in ("ios", "android", "homeassistant"):
         if (media / f"{name}.mp4").exists():
             shutil.copy(media / f"{name}.mp4", output / "media")
             Image.open(media / f"{name}.png").convert("RGB").save(

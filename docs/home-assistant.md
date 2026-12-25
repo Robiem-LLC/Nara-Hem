@@ -76,9 +76,11 @@ like "when someone arrives home after a drive, turn on the porch light".
 
 ## Set it up
 
-1. **Install the integration.** In HACS, open ⋮ → **Custom repositories**, add this repository's
-   address as type **Integration**, then install **Nära Hem** and restart Home Assistant. (Without
-   HACS, copy `custom_components/narahem` into your Home Assistant `config/custom_components`.)
+1. **Install the integration.** In Home Assistant 2026.11 and later, open **Settings →
+   Marketplace** (older versions: HACS), search for **Nära Hem**, install it and restart Home
+   Assistant. Until it's listed there, open ⋮ → **Custom repositories** and add this repository's
+   address as type **Integration** first. (Without the Marketplace, copy
+   `custom_components/narahem` into your Home Assistant `config/custom_components`.)
 2. **Make a key.** In Nära Hem's web app, open **Admin settings → Home Assistant**, tick the
    members Home Assistant may see (and, if you like, **Also let Home Assistant manage members,
    places and settings**) and choose **Make key**. Copy the key: it's shown once.

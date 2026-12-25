@@ -1,8 +1,9 @@
 name: Showcase site
 
-# Films Nära Hem with a fictional family and simulated GPS, then builds the static
-# showcase site and publishes it as a small web server image,
-# ghcr.io/<owner>/nara-hem-site, to run behind a Cloudflare Tunnel (site/compose.yaml).
+# Films Nära Hem with a fictional family and simulated GPS (the web app, the phones and the
+# Nära Hem page in Home Assistant), then builds the static showcase site and publishes it as a
+# small web server image, ghcr.io/<owner>/nara-hem-site, to run behind a Cloudflare Tunnel
+# (site/compose.yaml).
 #
 # Pushes to main build and publish it; a manual run on dev builds a preview to download.
 #
@@ -16,6 +17,7 @@ on:
       - 'tools/showcase/**'
       - 'site/**'
       - 'apps/ios/Showcase/**'
+      - 'custom_components/**'
       - '.github/workflows/showcase.yaml'
   workflow_dispatch:
     inputs:
@@ -258,6 +260,24 @@ jobs:
             exit 1
           fi
           echo "::notice title=Showcase recording::$(cat "$RUNNER_TEMP/recording/summary.txt")"
+      - name: Record the Nära Hem page in Home Assistant
+        # A real Home Assistant with the integration, showing the same family. If it fails, the
+        # site keeps the published Home Assistant video (see below) instead of failing.
+        run: |
+          set -uo pipefail
+          python3 -m pip install --quiet --user uv==0.11.32
+          ~/.local/bin/uv venv --quiet --python 3.14 "$RUNNER_TEMP/homeassistant"
+          VIRTUAL_ENV="$RUNNER_TEMP/homeassistant" ~/.local/bin/uv pip install --quiet -r tools/showcase/homeassistant-requirements.txt
+          if NARAHEM_SHOWCASE_HASS="$RUNNER_TEMP/homeassistant/bin/hass" python3 tools/showcase/run.py homeassistant "$RUNNER_TEMP/recording" > "$RUNNER_TEMP/homeassistant.log" 2>&1; then
+            sed -i '/SETUP TOKEN/d' "$RUNNER_TEMP/homeassistant.log"
+            tail -n 5 "$RUNNER_TEMP/homeassistant.log"
+            echo "::notice title=Home Assistant recording::map tiles $(cat "$RUNNER_TEMP/recording/homeassistant-tiles.txt" 2>/dev/null)"
+          else
+            sed -i '/SETUP TOKEN/d' "$RUNNER_TEMP/homeassistant.log"
+            cat "$RUNNER_TEMP/homeassistant.log"
+            rm -f "$RUNNER_TEMP/recording"/homeassistant.*
+            echo "::warning title=Home Assistant recording failed::$(grep -v '^\s*$' "$RUNNER_TEMP/homeassistant.log" | tail -n 30 | cut -c1-250 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          fi
       - name: Record the web setup steps
         # Captioned setup videos for the setup page; the site still builds without them.
         continue-on-error: true
@@ -295,10 +315,10 @@ jobs:
           report() { echo "::error title=$1::$(tail -n 25 "$RUNNER_TEMP/build.log" | cut -c1-250 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
           python3 tools/showcase/clips.py "$RUNNER_TEMP/recording" "$RUNNER_TEMP/media" > "$RUNNER_TEMP/build.log" 2>&1 || report 'Cutting clips failed'
           grep '^::warning' "$RUNNER_TEMP/build.log" || true
-          # Phone videos not filmed this time (or lost to a full artifact store) are kept from
-          # the published site rather than dropped from it.
+          # Phone and Home Assistant videos not filmed this time (or lost to a full artifact store)
+          # are kept from the published site rather than dropped from it.
           missing=""
-          for name in ios android ios-setup android-setup; do
+          for name in ios android ios-setup android-setup homeassistant; do
             [ -e "$RUNNER_TEMP/media/$name.mp4" ] || missing="$missing $name"
           done
           previous="ghcr.io/${GITHUB_REPOSITORY,,}-site:latest"
@@ -308,7 +328,7 @@ jobs:
               for type in mp4 png; do
                 docker cp "$box:/usr/share/nginx/html/media/$name.$type" "$RUNNER_TEMP/media/" >/dev/null 2>&1 || true
               done
-              if [ -e "$RUNNER_TEMP/media/$name.mp4" ]; then echo "::notice title=Phone video::Kept the published $name video"; fi
+              if [ -e "$RUNNER_TEMP/media/$name.mp4" ]; then echo "::notice title=Published video kept::Kept the published $name video"; fi
             done
             docker rm "$box" >/dev/null
           fi

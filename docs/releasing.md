@@ -77,3 +77,25 @@ running it again releases it then.
 The "Release tags" ruleset keeps `v*` tags from being made, moved or deleted by anyone but the
 owner. Only commits signed with an allowed key are built at all; commits made on GitHub's website
 aren't, and are skipped. Build numbers go up on their own with every run.
+
+## Home Assistant Marketplace
+
+The integration is meant for Home Assistant's Marketplace (called HACS before Home Assistant
+2026.11), whose catalog is the [hacs/default](https://github.com/hacs/default) repository. To be
+listed once:
+
+1. **Repository settings** (the Marketplace checks them): a **description**, **topics** (for
+   example `home-assistant`, `hacs`, `homeassistant-integration`, `location-sharing`,
+   `self-hosted`) and **Issues** turned on.
+2. **A release that contains the integration:** the Marketplace installs the newest GitHub
+   Release, so release a version that has `custom_components/narahem`, as under
+   [Versions](#versions).
+3. **Passing checks on that commit:** the **Home Assistant** workflow's tests and hassfest, and its
+   **marketplace** job (the [HACS action](https://github.com/hacs/action), with no checks
+   ignored).
+4. **The pull request**, opened by the repository's owner or top contributor: in a fork of
+   hacs/default, add `"Robiem-LLC/Nara-Hem"` to the `integration` file in alphabetical order, and
+   fill in the template's links: the release, the passing marketplace job and the passing hassfest
+   run. Don't request reviews; they're done in order.
+
+After it's merged, each new GitHub Release reaches Home Assistant users as an update.
