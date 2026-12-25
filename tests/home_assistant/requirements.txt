@@ -1,6 +1,9 @@
 # The integration's tests: Home Assistant's test harness, which pins Home Assistant itself.
 # Needs Python 3.14 or later.
 pytest-homeassistant-custom-component==0.13.375
+# The sidebar page needs Home Assistant's frontend, which the harness doesn't install: the version
+# that Home Assistant release asks for (homeassistant/components/frontend/manifest.json).
+home-assistant-frontend==20260930.5
 # Bluetooth libraries at the versions that Home Assistant release expects; newer ones break
 # the harness.
 habluetooth==7.1.2
