@@ -135,6 +135,29 @@ async def test_the_add_on_is_found_and_only_needs_a_key(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {CONF_URL: inside, CONF_KEY: KEY}
 
+    dev = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_HASSIO},
+        data=HassioServiceInfo(
+            config={"host": "local-narahem-dev", "port": 8080},
+            name="Nära Hem (dev)",
+            slug="local_narahem_dev",
+            uuid="9012",
+        ),
+    )
+    assert dev["step_id"] == "hassio_confirm", "a second add-on is found too"
+    known = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_HASSIO},
+        data=HassioServiceInfo(
+            config={"host": "local-narahem", "port": 8080},
+            name="Nära Hem",
+            slug="local_narahem",
+            uuid="3456",
+        ),
+    )
+    assert known["reason"] == "already_configured", "an add-on already set up isn't offered again"
+
 
 async def test_members_become_devices_with_entities(
     hass: HomeAssistant, aioclient_mock, household
