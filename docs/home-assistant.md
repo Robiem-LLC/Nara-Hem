@@ -25,7 +25,10 @@ household much like Nära Hem's web app:
   each drive with where it started and ended, its distance, top speed and route on the map.
 - **Places:** the household's saved places, also drawn on the map. If the key may manage the
   household (see below), you can **Add** a place by searching for an address or clicking the map,
-  change its name, center or radius, and **Delete** it.
+  change its name, center or radius, and **Delete** it. **Copy from Home Assistant zones** saves
+  the zones you pick as places, and **Copy to Home Assistant zones** adds the places you pick as
+  zones. Each copies once (later changes aren't kept in step), and a zone and place with the same
+  name count as already copied, so your Home zone and a Home place aren't doubled.
 - **Members:** everyone in the household. If the key may manage members (see below), you can
   **Invite** by email or phone number, **Resend** an invitation, **Remove** someone, and choose who
   **shows in Home Assistant**. Invitations go out by Nära Hem's own email or text messages, and new

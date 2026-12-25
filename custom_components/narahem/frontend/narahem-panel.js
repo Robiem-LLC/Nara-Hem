@@ -227,10 +227,10 @@ function leafletMap(L, container, center) {
       if (on) line.bringToFront();
       return line;
     },
-    place(where, radius, label, on) {
+    place(where, radius, label, on, color = PLACE_COLOR) {
       const circle = L.circle(where, {
         radius,
-        color: PLACE_COLOR,
+        color,
         weight: on ? 3 : 1,
         fillOpacity: on ? 0.25 : 0.1,
       }).addTo(map);
@@ -334,15 +334,15 @@ function googleMap(maps, container, center, dark) {
         }),
       );
     },
-    place(where, radius, label, on) {
+    place(where, radius, label, on, color = PLACE_COLOR) {
       return removable(
         new maps.Circle({
           map,
           center: at(where),
           radius,
-          strokeColor: PLACE_COLOR,
+          strokeColor: color,
           strokeWeight: on ? 3 : 1,
-          fillColor: PLACE_COLOR,
+          fillColor: color,
           fillOpacity: on ? 0.25 : 0.1,
           clickable: false,
         }),
@@ -416,7 +416,7 @@ class NaraHemPanel extends HTMLElement {
     // The member list and a place being edited aren't redrawn on their own, so nothing
     // half-typed is lost.
     this.timer = setInterval(
-      () => this.refresh(MAP_TABS.includes(this.view.tab) && !this.draft),
+      () => this.refresh(MAP_TABS.includes(this.view.tab) && !this.draft && !this.copy),
       REFRESH_MS,
     );
     if (this.maps?.provider === 'google' && !this.googleFailed) {
@@ -648,8 +648,13 @@ class NaraHemPanel extends HTMLElement {
     let top;
     if (this.draft) {
       top = this.placeForm();
+    } else if (this.copy) {
+      top = this.copyForm();
     } else if (manage) {
-      top = '<div class="controls"><button class="act" data-add-place>Add a place</button></div>';
+      top =
+        '<div class="controls"><button class="act" data-add-place>Add a place</button>' +
+        '<button class="act" data-copy="from">Copy from Home Assistant zones</button>' +
+        '<button class="act" data-copy="to">Copy to Home Assistant zones</button></div>';
     } else {
       top =
         '<div class="card">To add or change places from here, open Nära Hem\'s <b>Admin ' +
@@ -661,6 +666,104 @@ class NaraHemPanel extends HTMLElement {
       `<div class="split"><div class="map card" id="map-slot"></div>` +
       `<div class="list">${top}${list}</div></div>`
     );
+  }
+
+  /** Home Assistant's zones, with its Home zone named Home. */
+  zones() {
+    return Object.values(this._hass.states)
+      .filter((s) => s.entity_id.startsWith('zone.') && s.attributes.latitude != null)
+      .map((s) => ({
+        id: s.entity_id,
+        name: s.entity_id === 'zone.home' ? 'Home' : s.attributes.friendly_name || s.entity_id,
+        lat: s.attributes.latitude,
+        lon: s.attributes.longitude,
+        radius: s.attributes.radius || 100,
+      }));
+  }
+
+  /**
+   * What can be copied: zones without a place of the same name, or places without a zone of
+   * the same name. A name match counts as already copied.
+   */
+  copyChoices(direction) {
+    const key = (name) => name.trim().toLowerCase();
+    const zones = this.zones();
+    const places = this.data.places || [];
+    const taken = new Set((direction === 'from' ? places : zones).map((x) => key(x.name)));
+    const choices = direction === 'from' ? zones : places;
+    return choices
+      .filter((x) => !taken.has(key(x.name)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  copyForm() {
+    const { direction, items, picked } = this.copy;
+    const from = direction === 'from';
+    const intro = from
+      ? 'Pick the Home Assistant zones to save as Nära Hem places. They show in blue on the map.'
+      : 'Pick the Nära Hem places to add to Home Assistant as zones.';
+    const rows = items.length
+      ? items
+          .map(
+            (x) =>
+              `<label class="sub"><input type="checkbox" data-pick="${esc(x.id)}"` +
+              `${picked.has(x.id) ? ' checked' : ''}> ${esc(x.name)} · ${this.radius(x.radius)}` +
+              '</label>',
+          )
+          .join('')
+      : `<div class="sub">${
+          from
+            ? 'Every zone already has a Nära Hem place with the same name.'
+            : 'Every place already has a Home Assistant zone with the same name.'
+        }</div>`;
+    return (
+      `<div class="card place"><div class="name">Copy ${from ? 'from' : 'to'} Home Assistant ` +
+      `zones</div><div class="sub">${intro} This copies them once; later changes aren't ` +
+      `kept in step.</div>${rows}<div class="row">` +
+      (items.length ? '<button class="act" data-copy-go>Copy</button>' : '') +
+      '<button class="act" data-copy-cancel>Cancel</button></div></div>'
+    );
+  }
+
+  /** Copies the picked zones or places one by one and says what happened to each. */
+  async copyPicked() {
+    const { direction, items, picked } = this.copy;
+    const chosen = items.filter((x) => picked.has(x.id));
+    const done = [];
+    const failed = [];
+    if (!chosen.length) return;
+    this.copy = null;
+    this.message = 'Copying…';
+    this.render();
+    for (const x of chosen) {
+      try {
+        if (direction === 'from') {
+          await this.ws('narahem/save_place', {
+            name: x.name.slice(0, 80),
+            lat: Number(x.lat.toFixed(6)),
+            lon: Number(x.lon.toFixed(6)),
+            radius: Math.min(10000, Math.max(1, Math.round(x.radius))),
+          });
+        } else {
+          await this._hass.callWS({
+            type: 'zone/create',
+            name: x.name,
+            latitude: x.lat,
+            longitude: x.lon,
+            radius: x.radius,
+            icon: 'mdi:map-marker-radius',
+          });
+        }
+        done.push(x.name);
+      } catch (error) {
+        failed.push(`${x.name} (${error.message})`);
+      }
+    }
+    const where = direction === 'from' ? 'Nära Hem places' : 'Home Assistant zones';
+    this.message =
+      (done.length ? `Copied to ${where}: ${done.join(', ')}.` : '') +
+      (failed.length ? ` Not copied: ${failed.join('; ')}.` : '');
+    await this.refresh();
   }
 
   placeForm() {
@@ -1025,6 +1128,13 @@ class NaraHemPanel extends HTMLElement {
       this.layers.push(this.map.place([p.lat, p.lon], p.radius, p.name, on));
       points.push([p.lat, p.lon]);
     }
+    if (this.copy?.direction === 'from') {
+      for (const z of this.copy.items) {
+        const on = this.copy.picked.has(z.id);
+        this.layers.push(this.map.place([z.lat, z.lon], z.radius, z.name, on, ROUTE_COLOR));
+        points.push([z.lat, z.lon]);
+      }
+    }
     const d = this.draft;
     if (d?.lat != null) {
       this.layers.push(this.map.place([d.lat, d.lon], d.radius, d.name, true));
@@ -1152,6 +1262,7 @@ class NaraHemPanel extends HTMLElement {
       this.view.tab = tab;
       this.message = '';
       this.draft = null;
+      this.copy = null;
       this.view.place = null;
       this.fitted = false;
       if (tab === 'members') this.accounts = null;
@@ -1218,12 +1329,22 @@ class NaraHemPanel extends HTMLElement {
   placeClick(event) {
     const target = event.target.closest(
       '[data-add-place],[data-edit-place],[data-delete-place],[data-cancel-place],' +
-        '[data-find-address],[data-focus-place]',
+        '[data-find-address],[data-copy],[data-copy-go],[data-copy-cancel],[data-focus-place]',
     );
     if (!target) return false;
     const d = target.dataset;
     const place = (id) => this.data.places?.find((p) => p.id === id);
-    if ('addPlace' in d) {
+    if (d.copy) {
+      const items = this.copyChoices(d.copy);
+      this.copy = { direction: d.copy, items, picked: new Set(items.map((x) => x.id)) };
+      this.fitted = false;
+      this.render();
+    } else if ('copyGo' in d) {
+      this.copyPicked();
+    } else if ('copyCancel' in d) {
+      this.copy = null;
+      this.render();
+    } else if ('addPlace' in d) {
       this.draft = { name: '', lat: null, lon: null, radius: 100 };
       this.view.place = null;
       this.render();
@@ -1269,6 +1390,13 @@ class NaraHemPanel extends HTMLElement {
   }
 
   change(event) {
+    const pick = event.target.dataset.pick;
+    if (pick && this.copy) {
+      if (event.target.checked) this.copy.picked.add(pick);
+      else this.copy.picked.delete(pick);
+      this.drawMap();
+      return;
+    }
     if ('textLinks' in event.target.dataset) {
       this.setting('texting_links', { allowed: event.target.checked }, () => 'Saved.');
       return;
