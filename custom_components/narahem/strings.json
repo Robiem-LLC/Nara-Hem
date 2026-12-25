@@ -9,7 +9,7 @@
           "key": "Home Assistant key"
         },
         "data_description": {
-          "url": "The address you use for Nära Hem in a browser, like https://narahem.example.com",
+          "url": "The address you use to open Nära Hem in a browser",
           "key": "Starts with nhha_. It's shown once, when you make it."
         }
       },
