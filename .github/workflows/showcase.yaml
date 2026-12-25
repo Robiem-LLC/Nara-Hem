@@ -264,11 +264,15 @@ jobs:
         # A real Home Assistant with the integration, showing the same family. If it fails, the
         # site keeps the published Home Assistant video (see below) instead of failing.
         run: |
-          set -uo pipefail
-          python3 -m pip install --quiet --user uv==0.11.32
-          ~/.local/bin/uv venv --quiet --python 3.14 "$RUNNER_TEMP/homeassistant"
-          VIRTUAL_ENV="$RUNNER_TEMP/homeassistant" ~/.local/bin/uv pip install --quiet -r tools/showcase/homeassistant-requirements.txt
-          if NARAHEM_SHOWCASE_HASS="$RUNNER_TEMP/homeassistant/bin/hass" python3 tools/showcase/run.py homeassistant "$RUNNER_TEMP/recording" > "$RUNNER_TEMP/homeassistant.log" 2>&1; then
+          set +e
+          # The job's Python is a virtual environment, so uv goes into it.
+          film() {
+            python3 -m pip install --quiet uv==0.11.32 &&
+              python3 -m uv venv --quiet --python 3.14 "$RUNNER_TEMP/homeassistant" &&
+              VIRTUAL_ENV="$RUNNER_TEMP/homeassistant" python3 -m uv pip install --quiet -r tools/showcase/homeassistant-requirements.txt &&
+              NARAHEM_SHOWCASE_HASS="$RUNNER_TEMP/homeassistant/bin/hass" python3 tools/showcase/run.py homeassistant "$RUNNER_TEMP/recording"
+          }
+          if film > "$RUNNER_TEMP/homeassistant.log" 2>&1; then
             sed -i '/SETUP TOKEN/d' "$RUNNER_TEMP/homeassistant.log"
             tail -n 5 "$RUNNER_TEMP/homeassistant.log"
             echo "::notice title=Home Assistant recording::map tiles $(cat "$RUNNER_TEMP/recording/homeassistant-tiles.txt" 2>/dev/null)"

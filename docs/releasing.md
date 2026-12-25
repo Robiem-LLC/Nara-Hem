@@ -90,12 +90,13 @@ listed once:
 2. **A release that contains the integration:** the Marketplace installs the newest GitHub
    Release, so release a version that has `custom_components/narahem`, as under
    [Versions](#versions).
-3. **Passing checks on that commit:** the **Home Assistant** workflow's tests and hassfest, and its
-   **marketplace** job (the [HACS action](https://github.com/hacs/action), with no checks
-   ignored).
+3. **Passing checks on that commit:** the **Home Assistant** workflow's tests and hassfest, and the
+   **Marketplace** workflow (the [HACS action](https://github.com/hacs/action), with no checks
+   ignored). If the repository's Actions settings only allow listed actions, add
+   `hacs/action@*` there first (**Settings → Actions → General**).
 4. **The pull request**, opened by the repository's owner or top contributor: in a fork of
    hacs/default, add `"Robiem-LLC/Nara-Hem"` to the `integration` file in alphabetical order, and
-   fill in the template's links: the release, the passing marketplace job and the passing hassfest
+   fill in the template's links: the release, the passing Marketplace run and the passing hassfest
    run. Don't request reviews; they're done in order.
 
 After it's merged, each new GitHub Release reaches Home Assistant users as an update.

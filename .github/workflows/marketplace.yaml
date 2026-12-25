@@ -1,0 +1,29 @@
+name: Marketplace
+
+# The checks Home Assistant's Marketplace (formerly HACS) runs before listing the integration:
+# repository description, topics and issues, brand icon, manifest and hacs.json. Its own workflow,
+# so the Home Assistant tests still run if this one can't start; the repository's Actions
+# settings must allow hacs/action. The Marketplace's pull request links to a passing run.
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'custom_components/**'
+      - 'hacs.json'
+      - 'README.md'
+      - '.github/workflows/marketplace.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == vars.NARAHEM_TRUSTED_REPOSITORY
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Marketplace (HACS) validation
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main, 2026-12
+        with:
+          category: integration
