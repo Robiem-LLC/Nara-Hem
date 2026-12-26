@@ -1,8 +1,8 @@
 // The showcase site's home page: the real web app's screens, captured from the showcase
 // household (tools/showcase/record.cjs), brought back to life with a live map, moving
-// family members, working tabs and trip routes, plus iPhone, Android and Alexa tabs and a
-// short description under each screen. Nothing here talks to a server; buttons that would
-// change data explain that instead.
+// family members, working tabs and trip routes, plus Home Assistant, iPhone, Android and Alexa
+// tabs and a short description under each screen. Nothing here talks to a server; buttons that
+// would change data explain that instead.
 (() => {
   'use strict';
   const { snapshots: S, data: D, site: SITE = {} } = window.NARAHEM_DEMO;
@@ -522,14 +522,17 @@
     if (!nav || nav.querySelector('#open-ios')) return;
     nav.insertAdjacentHTML(
       'beforeend',
-      '<button id="open-ios" class="secondary">iPhone</button>' +
+      '<button id="open-homeassistant" class="secondary">Home Assistant</button>' +
+        '<button id="open-ios" class="secondary">iPhone</button>' +
         '<button id="open-android" class="secondary">Android</button>' +
-        '<button id="open-alexa" class="secondary">Alexa</button>' +
-        '<button id="open-homeassistant" class="secondary">Home Assistant</button>',
+        '<button id="open-alexa" class="secondary">Alexa</button>',
     );
   }
 
-  /** The site's footer, in place of the app's, with the store and Alexa badges on the right. */
+  /**
+   * The site's footer, in place of the app's, with the Home Assistant, store and Alexa badges on
+   * the right.
+   */
   function siteFooter() {
     const links = [
       ['Install', SITE.install || 'setup.html'],
@@ -540,7 +543,14 @@
       .filter(([, href]) => href)
       .map(([label, href]) => `<a href="${escape(href)}">${label}</a>`)
       .join(' · ');
-    const badges = Object.keys(BADGES).map(storeBadge).join('');
+    // Home Assistant's integration badge first, as its tab comes first, then the stores'.
+    const integration = SITE.home_assistant?.integration;
+    const badges =
+      (integration
+        ? `<a class="store-badge" href="${escape(integration.link)}" target="_blank" ` +
+          `rel="noopener"><img src="badges/${escape(integration.image)}" ` +
+          `alt="${escape(integration.words)}" height="40" /></a>`
+        : '') + Object.keys(BADGES).map(storeBadge).join('');
     return (
       '<footer class="site-footer"><p>Every person, place and trip on this page is made up. ' +
       `${links}${SITE.contact ? ` · <a href="mailto:${escape(SITE.contact)}">${escape(SITE.contact)}</a>` : ''}</p>` +
