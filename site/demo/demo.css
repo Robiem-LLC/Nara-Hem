@@ -294,3 +294,19 @@ main {
 .site-alexa-badge {
   margin-top: 16px;
 }
+
+/* The footer's quiet Home Assistant link. */
+.site-ha-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: inherit;
+  opacity: 0.75;
+  text-decoration: none;
+}
+.site-ha-link:hover,
+.site-ha-link:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+}

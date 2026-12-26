@@ -560,14 +560,17 @@
       .filter(([, href]) => href)
       .map(([label, href]) => `<a href="${escape(href)}">${label}</a>`)
       .join(' · ');
-    // The stores' badges, then Home Assistant's, in the header's order.
+    // The stores' badges, then a small Home Assistant link (its full badge is on its own tab).
     const integration = SITE.home_assistant?.integration;
     const badges =
       Object.keys(BADGES).map(storeBadge).join('') +
       (integration
-        ? `<a class="store-badge" href="${escape(integration.link)}" target="_blank" ` +
-          `rel="noopener"><img src="badges/${escape(integration.image)}" ` +
-          `alt="${escape(integration.words)}" height="40" /></a>`
+        ? `<a class="site-ha-link" href="${escape(integration.link)}" target="_blank" ` +
+          `rel="noopener" title="${escape(integration.words)}">` +
+          '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+          '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" ' +
+          'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
+          '</svg>Home Assistant</a>'
         : '');
     return (
       '<footer class="site-footer"><p>Every person, place and trip on this page is made up. ' +
