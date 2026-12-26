@@ -466,12 +466,16 @@
       `<section class="site-about"><h2>${escape(title)}</h2><p>${escape(text)}</p></section>` +
       siteFooter();
     siteHeader();
-    for (const button of app.querySelectorAll('#app-nav button')) {
+    for (const button of app.querySelectorAll('#app-nav button, .site-actions [id^="open-"]')) {
       const active = NAV[button.id] === screen;
       button.classList.toggle('secondary', !active);
       if (active) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
+    // The Apps menu shows as chosen while one of its screens is open.
+    app
+      .querySelector('#site-apps')
+      ?.classList.toggle('secondary', !['ios', 'android', 'alexa'].includes(screen));
     for (const image of app.querySelectorAll('img[src^="https://tile.openstreetmap.org"]')) {
       image.referrerPolicy = 'origin';
       if (FROM_DISK) image.remove();
@@ -495,7 +499,10 @@
     window.scrollTo(0, 0);
   }
 
-  /** Puts the site's GitHub and Install buttons where Sign out is, and adds the extra tabs. */
+  /**
+   * Puts the site's own buttons where Sign out is: Home Assistant, an Apps menu with the phone apps
+   * and Alexa, GitHub and Install.
+   */
   function siteHeader() {
     // The site says what Nära Hem is; the app's own tagline stays in the app.
     app
@@ -513,20 +520,29 @@
       ?.replaceWith(
         element(
           '<div class="site-actions">' +
+            '<button id="open-homeassistant" class="secondary">Home Assistant</button>' +
+            '<div class="site-menu">' +
+            '<button id="site-apps" class="secondary" aria-haspopup="true" ' +
+            'aria-expanded="false" aria-controls="site-apps-list">Apps ▾</button>' +
+            '<div id="site-apps-list" class="site-menu-list" hidden>' +
+            '<button id="open-ios" class="secondary">iPhone</button>' +
+            '<button id="open-android" class="secondary">Android</button>' +
+            '<button id="open-alexa" class="secondary">Alexa</button>' +
+            '</div></div>' +
             linkButton('GitHub', SITE.github, true) +
             linkButton('Install', SITE.install || 'setup.html', false, false) +
             '</div>',
         ),
       );
-    const nav = app.querySelector('#app-nav');
-    if (!nav || nav.querySelector('#open-ios')) return;
-    nav.insertAdjacentHTML(
-      'beforeend',
-      '<button id="open-homeassistant" class="secondary">Home Assistant</button>' +
-        '<button id="open-ios" class="secondary">iPhone</button>' +
-        '<button id="open-android" class="secondary">Android</button>' +
-        '<button id="open-alexa" class="secondary">Alexa</button>',
-    );
+  }
+
+  /** Opens or closes the Apps menu in the header. */
+  function appsMenu(open) {
+    const toggle = app.querySelector('#site-apps');
+    const list = app.querySelector('#site-apps-list');
+    if (!toggle || !list) return;
+    list.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
   }
 
   /**
@@ -1105,8 +1121,21 @@
     tell('trip', { member: trip.member, title });
   }
 
+  // Clicking anywhere else, or Escape, closes the Apps menu.
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.site-menu')) appsMenu(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') appsMenu(false);
+  });
+
   app.addEventListener('click', (event) => {
     const button = event.target.closest('button');
+    if (button?.id === 'site-apps') {
+      event.preventDefault();
+      appsMenu(app.querySelector('#site-apps-list')?.hidden ?? false);
+      return;
+    }
     if (
       !button ||
       button.closest('.trip-dialog') ||
