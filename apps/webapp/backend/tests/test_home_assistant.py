@@ -78,6 +78,12 @@ class HomeAssistantTests(unittest.TestCase):
         self.assertFalse(home_assistant.enabled())
         with patch.dict(os.environ, {home_assistant.ENVIRONMENT: " Yes "}):
             self.assertTrue(home_assistant.enabled())
+        # The add-on, even with a start script from before the setting existed.
+        with patch.dict(
+            os.environ,
+            {home_assistant.ENVIRONMENT: "", home_assistant.INTERNAL_HOSTS: "narahem-addon:8080"},
+        ):
+            self.assertTrue(home_assistant.enabled())
 
     def test_home_assistant_sees_only_the_chosen_members(self):
         _, names = self.move_in()

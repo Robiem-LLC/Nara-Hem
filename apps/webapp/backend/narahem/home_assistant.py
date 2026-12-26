@@ -94,8 +94,13 @@ def internal_hosts():
 
 
 def enabled():
-    """Returns True if the server was started with Home Assistant allowed."""
-    return os.environ.get(ENVIRONMENT, "").strip().lower() in ("1", "true", "yes")
+    """Returns True if the server was started with Home Assistant allowed, or runs as the
+    Home Assistant add-on. The add-on's start script sets NARAHEM_INTERNAL_HOSTS, which only
+    Home Assistant uses; Home Assistant can pair a new server image with an older start script,
+    from before this setting, until it next reads the repository.
+    """
+    allowed = os.environ.get(ENVIRONMENT, "").strip().lower() in ("1", "true", "yes")
+    return allowed or bool(internal_hosts())
 
 
 def seal(public_key, data):
