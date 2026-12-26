@@ -500,8 +500,8 @@
   }
 
   /**
-   * Puts the site's own buttons where Sign out is: Home Assistant, an Apps menu with the phone apps
-   * and Alexa, GitHub and Install.
+   * Puts the site's own buttons where Sign out is: an Apps menu with the phone apps and Alexa,
+   * Home Assistant, GitHub and Install.
    */
   function siteHeader() {
     // The site says what Nära Hem is; the app's own tagline stays in the app.
@@ -520,7 +520,6 @@
       ?.replaceWith(
         element(
           '<div class="site-actions">' +
-            '<button id="open-homeassistant" class="secondary">Home Assistant</button>' +
             '<div class="site-menu">' +
             '<button id="site-apps" class="secondary" aria-haspopup="true" ' +
             'aria-expanded="false" aria-controls="site-apps-list">Apps ▾</button>' +
@@ -529,6 +528,7 @@
             '<button id="open-android" class="secondary">Android</button>' +
             '<button id="open-alexa" class="secondary">Alexa</button>' +
             '</div></div>' +
+            '<button id="open-homeassistant" class="secondary">Home Assistant</button>' +
             linkButton('GitHub', SITE.github, true) +
             linkButton('Install', SITE.install || 'setup.html', false, false) +
             '</div>',
@@ -546,7 +546,7 @@
   }
 
   /**
-   * The site's footer, in place of the app's, with the Home Assistant, store and Alexa badges on
+   * The site's footer, in place of the app's, with the store, Alexa and Home Assistant badges on
    * the right.
    */
   function siteFooter() {
@@ -559,14 +559,15 @@
       .filter(([, href]) => href)
       .map(([label, href]) => `<a href="${escape(href)}">${label}</a>`)
       .join(' · ');
-    // Home Assistant's integration badge first, as its tab comes first, then the stores'.
+    // The stores' badges, then Home Assistant's, in the header's order.
     const integration = SITE.home_assistant?.integration;
     const badges =
+      Object.keys(BADGES).map(storeBadge).join('') +
       (integration
         ? `<a class="store-badge" href="${escape(integration.link)}" target="_blank" ` +
           `rel="noopener"><img src="badges/${escape(integration.image)}" ` +
           `alt="${escape(integration.words)}" height="40" /></a>`
-        : '') + Object.keys(BADGES).map(storeBadge).join('');
+        : '');
     return (
       '<footer class="site-footer"><p>Every person, place and trip on this page is made up. ' +
       `${links}${SITE.contact ? ` · <a href="mailto:${escape(SITE.contact)}">${escape(SITE.contact)}</a>` : ''}</p>` +
