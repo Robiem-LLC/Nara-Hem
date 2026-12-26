@@ -49,6 +49,11 @@ main {
 .site-actions button {
   margin: 0;
 }
+/* The open screen's header button: an outline, not the gold kept for Install. */
+.site-actions [aria-current='page'] {
+  outline: 2px solid #ffffff66;
+  outline-offset: 2px;
+}
 /* The Apps menu in the header: the phone apps and Alexa. */
 .site-menu {
   position: relative;

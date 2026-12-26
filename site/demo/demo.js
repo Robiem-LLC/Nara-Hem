@@ -468,14 +468,15 @@
     siteHeader();
     for (const button of app.querySelectorAll('#app-nav button, .site-actions [id^="open-"]')) {
       const active = NAV[button.id] === screen;
-      button.classList.toggle('secondary', !active);
+      // Only the app's own tabs turn gold; the header's buttons stay plain beside Install.
+      if (!button.closest('.site-actions')) button.classList.toggle('secondary', !active);
       if (active) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
-    // The Apps menu shows as chosen while one of its screens is open.
-    app
-      .querySelector('#site-apps')
-      ?.classList.toggle('secondary', !['ios', 'android', 'alexa'].includes(screen));
+    // The Apps menu is marked while one of its screens is open.
+    if (['ios', 'android', 'alexa'].includes(screen)) {
+      app.querySelector('#site-apps')?.setAttribute('aria-current', 'page');
+    }
     for (const image of app.querySelectorAll('img[src^="https://tile.openstreetmap.org"]')) {
       image.referrerPolicy = 'origin';
       if (FROM_DISK) image.remove();
