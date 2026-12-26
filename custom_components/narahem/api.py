@@ -94,13 +94,17 @@ class NaraHemApi:
         """Returns a member's trips of the last days, newest first, with their routes."""
         return await self._json("GET", f"members/{member}/trips", params={"days": days})
 
-    async def accounts(self) -> list[dict[str, Any]]:
-        """Returns everyone in the household with their status and phones (managing keys)."""
-        return (await self._json("GET", "accounts"))["accounts"]
+    async def accounts(self) -> dict[str, Any]:
+        """Returns everyone in the household with their status and phones, and whether the key
+        shows everyone (managing keys).
+        """
+        return await self._json("GET", "accounts")
 
-    async def show(self, members: list[str]) -> list[str]:
-        """Sets who this key shows in Home Assistant and returns the new list."""
-        return (await self._json("PUT", "members", json={"members": members}))["members"]
+    async def show(self, members: list[str], everyone: bool = False) -> dict[str, Any]:
+        """Sets who this key shows in Home Assistant, or everyone, including people who join
+        later.
+        """
+        return await self._json("PUT", "members", json={"members": members, "everyone": everyone})
 
     async def invite(self, contact: str) -> dict[str, Any]:
         """Invites someone by email address or phone number."""

@@ -162,7 +162,10 @@ def install(
         return {
             "id": key.id,
             "name": key.name,
-            "members": [m for m in json.loads(key.members) if m in names],
+            "members": list(names)
+            if key.everyone
+            else [m for m in json.loads(key.members) if m in names],
+            "everyone": key.everyone,
             "manage": key.manage,
             "created": key.created,
             "last_used": key.last_used,
@@ -202,6 +205,7 @@ def install(
             name=body.name.strip() or "Home Assistant",
             token=digest(token),
             members=json.dumps(chosen(db, body.members)),
+            everyone=body.everyone,
             manage=body.manage,
             created=time.time(),
         )
@@ -224,6 +228,7 @@ def install(
         if not key:
             raise HTTPException(404, "That Home Assistant key no longer exists")
         key.members = json.dumps(chosen(db, body.members))
+        key.everyone = body.everyone
         key.manage = body.manage
         audit(db, "home_assistant.members", auth[0].id, key.id)
         db.commit()
@@ -261,6 +266,8 @@ def install(
     def visible(db, key):
         """Returns the members a key may see now, as {account_id: name}."""
         names = household(db)
+        if key.everyone:
+            return names
         return {m: names[m] for m in json.loads(key.members) if m in names}
 
     def location(db, account_id):
@@ -653,6 +660,7 @@ def install(
         """Returns everyone in the household for Home Assistant's member list: invited, active
         and revoked, with their phones and whether this key shows them.
         """
+        # Invited people are on the list before they join; everyone covers them too.
         shown = set(json.loads(key.members))
         found = []
         for account in db.scalars(select(Account).order_by(Account.role, Account.username)):
@@ -677,10 +685,10 @@ def install(
                     "status": account.status,
                     "confirmed": account_trusted(account, db),
                     "phones": phones,
-                    "shown": account.id in shown,
+                    "shown": key.everyone or account.id in shown,
                 }
             )
-        return {"accounts": found}
+        return {"accounts": found, "everyone": key.everyone}
 
     @app.put(API + "members")
     def home_assistant_show(
@@ -688,11 +696,12 @@ def install(
         key=Depends(manager),
         db: Session = Depends(database),
     ):
-        """Changes who this key shows in Home Assistant."""
+        """Changes who this key shows in Home Assistant, or makes it show everyone."""
         key.members = json.dumps(chosen(db, body.members))
+        key.everyone = body.everyone
         audit(db, "home_assistant.members", key.account_id, key.id)
         db.commit()
-        return {"members": json.loads(key.members)}
+        return {"members": json.loads(key.members), "everyone": key.everyone}
 
     @app.post(API + "invitations", status_code=201)
     def home_assistant_invite(

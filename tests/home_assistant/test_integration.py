@@ -358,6 +358,15 @@ async def test_managing_members_passes_on_the_servers_answer(
     invite = next(c for c in aioclient_mock.mock_calls[before:] if c[0] == "POST")
     assert invite[2] == {"contact": "new@example.invalid"}
 
+    aioclient_mock.put(URL + API + "members", json={"members": [], "everyone": True})
+    before = len(aioclient_mock.mock_calls)
+    await client.send_json_auto_id(
+        {"type": "narahem/show", "entry_id": entry.entry_id, "members": [], "everyone": True}
+    )
+    assert (await client.receive_json())["result"] == {"members": [], "everyone": True}
+    sent = next(c for c in aioclient_mock.mock_calls[before:] if c[0] == "PUT")
+    assert sent[2] == {"members": [], "everyone": True}
+
     aioclient_mock.post(URL + API + "places", status=201, json={"id": "p" * 32})
     aioclient_mock.post(URL + API + f"places/{'p' * 32}/delete", json={"id": "p" * 32})
     before = len(aioclient_mock.mock_calls)

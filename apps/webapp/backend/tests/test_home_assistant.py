@@ -10,7 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from narahem import demo_family, home_assistant
-from narahem.models import Account, ClientDevice, EncryptedRecord, FindPhoneCommand, ServerAlert
+from narahem.models import (
+    Account,
+    ClientDevice,
+    EncryptedRecord,
+    FindPhoneCommand,
+    HomeAssistantKey,
+    ServerAlert,
+)
 from tests import test_demo_family, test_relay, test_setup
 
 
@@ -60,6 +67,42 @@ class HomeAssistantTests(unittest.TestCase):
         client = TestClient(self.app, base_url=f"http://{host}" if host else test_setup.PUBLIC)
         client.headers["Authorization"] = "Bearer " + key
         return client
+
+    def test_a_key_for_everyone_sees_people_who_join_later(self):
+        _, names = self.move_in()
+        made = self.client.post(
+            "/api/home-assistant/keys", json={"members": [], "everyone": True, "manage": True}
+        )
+        self.assertEqual(made.status_code, 200, made.text)
+        key = made.json()["key"]
+        listed = next(k for k in made.json()["keys"] if k["id"] == made.json()["key_id"])
+        self.assertEqual(listed["name"], "Home Assistant")
+        self.assertTrue(listed["everyone"])
+        self.assertEqual(set(listed["members"]), set(names.values()))
+        assistant = self.assistant(key)
+        seen = {
+            m["name"] for m in assistant.get("/api/home-assistant/v1/household").json()["members"]
+        }
+        self.assertEqual(seen, set(names))
+
+        # The key keeps no list of members, so whoever is in the household is who it sees,
+        # people who join later included.
+        with Session(self.app.state.engine) as db:
+            stored = db.get(HomeAssistantKey, made.json()["key_id"])
+            self.assertEqual((stored.members, stored.everyone), ("[]", True))
+        accounts = assistant.get("/api/home-assistant/v1/accounts").json()
+        self.assertTrue(accounts["everyone"])
+        self.assertTrue(all(a["shown"] for a in accounts["accounts"] if a["id"] in names.values()))
+
+        # Home Assistant can go back to chosen members.
+        chosen = assistant.put(
+            "/api/home-assistant/v1/members", json={"members": [names["Maya"]], "everyone": False}
+        )
+        self.assertEqual(chosen.json(), {"members": [names["Maya"]], "everyone": False})
+        seen = {
+            m["name"] for m in assistant.get("/api/home-assistant/v1/household").json()["members"]
+        }
+        self.assertEqual(seen, {"Maya"})
 
     def test_without_the_setting_there_is_no_home_assistant(self):
         _, names = self.move_in()

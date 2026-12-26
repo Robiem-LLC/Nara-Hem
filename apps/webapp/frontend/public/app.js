@@ -626,6 +626,31 @@ function memberChoices(members, chosen, prefix) {
   });
 }
 
+/**
+ * Returns an "Everyone" box for a Home Assistant key: ticked, it shows every member, including
+ * people who join later, and hides the boxes for single members inside the element.
+ */
+function everyoneChoice(element, checked, prefix) {
+  const label = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.name = 'everyone';
+  box.id = `${prefix}-everyone`;
+  box.checked = checked;
+  label.className = 'trip-preview-toggle';
+  // A line of its own, above the single members.
+  label.style.flexBasis = '100%';
+  label.append(box, ' Everyone, including people who join later');
+  const update = () => {
+    for (const member of element.querySelectorAll('input[name="members"]')) {
+      member.closest('label').hidden = box.checked;
+    }
+  };
+  box.onchange = update;
+  queueMicrotask(update);
+  return label;
+}
+
 /** Returns the member IDs ticked inside an element. */
 function tickedMembers(element) {
   return [...element.querySelectorAll('input[name="members"]:checked')].map((box) => box.value);
@@ -650,11 +675,16 @@ function homeAssistantCard(assistant, user) {
       const save = document.createElement('button');
       const revoke = document.createElement('button');
       text.textContent = key.name;
-      const seen = key.members.map((id) => names[id]).join(', ') || 'nobody';
+      const seen = key.everyone
+        ? 'everyone, including people who join later'
+        : key.members.map((id) => names[id]).join(', ') || 'nobody';
       const can = key.manage ? ' · can manage members, places and settings' : '';
       detail.textContent = `Sees ${seen}${can} · made ${when(key.created)} · last used ${when(key.last_used)}`;
       choices.className = 'links';
-      choices.append(...memberChoices(assistant.members, key.members, `ha-${key.id}`));
+      choices.append(
+        everyoneChoice(choices, key.everyone, `ha-${key.id}`),
+        ...memberChoices(assistant.members, key.members, `ha-${key.id}`),
+      );
       const manage = document.createElement('label');
       const manageBox = document.createElement('input');
       manageBox.type = 'checkbox';
@@ -667,7 +697,12 @@ function homeAssistantCard(assistant, user) {
       save.textContent = 'Save';
       save.onclick = async () => {
         try {
-          const body = { members: tickedMembers(choices), manage: manageBox.checked };
+          const everyone = choices.querySelector('input[name="everyone"]').checked;
+          const body = {
+            members: everyone ? [] : tickedMembers(choices),
+            everyone,
+            manage: manageBox.checked,
+          };
           homeAssistantCard(await api(`/api/home-assistant/keys/${key.id}`, 'PUT', body), user);
           notice('Saved. Home Assistant updates within a minute.');
         } catch (e) {
@@ -696,6 +731,7 @@ function homeAssistantCard(assistant, user) {
   const fieldset = document.getElementById('home-assistant-members');
   fieldset.replaceChildren(
     fieldset.querySelector('legend') || document.createElement('legend'),
+    everyoneChoice(fieldset, true, 'ha-new'),
     ...memberChoices(
       assistant.members,
       assistant.members.map((m) => m.id),
@@ -708,9 +744,10 @@ function homeAssistantCard(assistant, user) {
 /** Wires up the form that makes a Home Assistant key, and its copy button. */
 function homeAssistantForm(user) {
   bind('home-assistant-new', async (data, form) => {
+    const everyone = form.elements.namedItem('everyone').checked;
     const made = await api('/api/home-assistant/keys', 'POST', {
-      name: data.name,
-      members: tickedMembers(form),
+      members: everyone ? [] : tickedMembers(form),
+      everyone,
       manage: form.elements.namedItem('manage').checked,
     });
     homeAssistantCard(made, user);

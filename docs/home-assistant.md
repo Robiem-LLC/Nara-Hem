@@ -87,8 +87,9 @@ like "when someone arrives home after a drive, turn on the porch light".
    address as type **Integration** first. (Without the Marketplace, copy
    `custom_components/narahem` into your Home Assistant `config/custom_components`.)
 3. **Make a key.** In Nära Hem's web app, open **Admin settings → Home Assistant**, tick the
-   members Home Assistant may see (and, if you like, **Also let Home Assistant manage members,
-   places and settings**) and choose **Make key**. Copy the key: it's shown once.
+   members Home Assistant may see, or leave **Everyone, including people who join later** ticked
+   (and, if you like, **Also let Home Assistant manage members, places and settings**), and choose
+   **Make key**. Copy the key: it's shown once.
 4. **Add the household.** In Home Assistant, go to **Settings → Devices & services → Add
    integration → Nära Hem**, and enter your server's address (the one you use in a browser) and
    the key.

@@ -10,9 +10,10 @@ AccountId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
 
 class HomeAssistantMembersInput(Input):
-    """The members a key may see."""
+    """The members a key may see, or everyone, including people who join later."""
 
     members: list[AccountId] = Field(max_length=64)
+    everyone: bool = False
 
 
 class HomeAssistantKeyChange(HomeAssistantMembersInput):
@@ -26,7 +27,7 @@ class HomeAssistantKeyInput(HomeAssistantKeyChange):
     members.
     """
 
-    name: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="Home Assistant", min_length=1, max_length=64)
 
 
 class RingInput(Input):

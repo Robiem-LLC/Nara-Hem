@@ -232,13 +232,19 @@ def _then_refresh(call):
         vol.Required("type"): "narahem/show",
         vol.Required("entry_id"): str,
         vol.Required("members"): [str],
+        vol.Optional("everyone", default=False): bool,
     }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
 async def show(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
-    """Changes who Home Assistant shows."""
-    await _run(hass, connection, msg, _then_refresh(lambda c: c.api.show(msg["members"])))
+    """Changes who Home Assistant shows, or makes it show everyone."""
+    await _run(
+        hass,
+        connection,
+        msg,
+        _then_refresh(lambda c: c.api.show(msg["members"], msg["everyone"])),
+    )
 
 
 @websocket_api.websocket_command(

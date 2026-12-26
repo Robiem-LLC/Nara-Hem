@@ -1037,7 +1037,10 @@ class NaraHemPanel extends HTMLElement {
     return (
       `<form class="card controls" data-form="invite"><input name="contact" required ` +
       `placeholder="Email address or phone number" size="30">` +
-      `<button class="act">Invite</button></form><div class="list">${rows}</div>`
+      `<button class="act">Invite</button></form>` +
+      `<label class="card sub"><input type="checkbox" data-everyone` +
+      `${this.everyone ? ' checked' : ''}> Show everyone in Home Assistant, including people ` +
+      `who join later</label><div class="list">${rows}</div>`
     );
   }
 
@@ -1055,7 +1058,7 @@ class NaraHemPanel extends HTMLElement {
       .join(', ');
     const actions = [];
     // Someone without a name yet (no profile from their phone) can't be shown in Home Assistant.
-    if (a.status === 'active' && a.name) {
+    if (a.status === 'active' && a.name && !this.everyone) {
       actions.push(
         `<label class="sub"><input type="checkbox" data-show="${a.id}"` +
           `${a.shown ? ' checked' : ''}> Show in Home Assistant</label>`,
@@ -1092,7 +1095,9 @@ class NaraHemPanel extends HTMLElement {
 
   async loadAccounts() {
     try {
-      this.accounts = await this.ws('narahem/accounts');
+      const result = await this.ws('narahem/accounts');
+      this.accounts = result.accounts;
+      this.everyone = Boolean(result.everyone);
     } catch (error) {
       this.accounts = [];
       this.message = error.message;
@@ -1390,6 +1395,15 @@ class NaraHemPanel extends HTMLElement {
   }
 
   change(event) {
+    if ('everyone' in event.target.dataset) {
+      const everyone = event.target.checked;
+      const members = everyone ? [] : this.accounts.filter((a) => a.shown).map((a) => a.id);
+      this.act(
+        () => this.ws('narahem/show', { members, everyone }),
+        () => 'Saved. Home Assistant updates its devices in a moment.',
+      );
+      return;
+    }
     const pick = event.target.dataset.pick;
     if (pick && this.copy) {
       if (event.target.checked) this.copy.picked.add(pick);
