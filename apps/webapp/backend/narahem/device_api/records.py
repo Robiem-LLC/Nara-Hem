@@ -36,6 +36,9 @@ from narahem.zones import zone_name
 # The enrollment service's device ID (mobile_enrollment.SERVICE_ID, which imports the app).
 SERVICE_DEVICE = "0" * 32
 
+# How far ahead of now a trip list may reach: the apps add 5 minutes for fast phone clocks.
+CLOCK_ALLOWANCE_MS = 10 * 60 * 1000
+
 # A trip that sets off within this distance of where the previous one ended starts there.
 ANCHOR_METERS = 250
 
@@ -425,10 +428,12 @@ def install(
         db: Session = Depends(database),
     ):
         """Returns a member's trips from the trip index, without scanning GPS history."""
+        # The apps ask for up to 14 days back and 5 minutes ahead, for a phone whose clock runs
+        # fast; the range allows a little more than that.
         if (
             not re.fullmatch(r"[a-f0-9]{32}", account_id)
             or end < start
-            or end - start > 14 * DAY * 1000
+            or end - start > 14 * DAY * 1000 + CLOCK_ALLOWANCE_MS
         ):
             raise HTTPException(422, "Invalid trip range")
         candidates = db.scalars(

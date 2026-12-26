@@ -635,6 +635,14 @@ class RelayTests(unittest.TestCase):
                 self.app.state.maintenance()
         url = f"/api/trips?account_id={a['account_id']}&start={now - 100 * 60000}&end={now}"
         listed = {t["id"]: t for t in self.call(b, "GET", url).json()["trips"]}
+        # "Past two weeks" in the apps: 14 days back and 5 minutes ahead for the phone's clock.
+        two_weeks = 14 * 86400000
+        url = f"/api/trips?account_id={a['account_id']}&start={now - two_weeks}&end={now + 300000}"
+        self.assertEqual(len(self.call(b, "GET", url).json()["trips"]), len(listed))
+        url = (
+            f"/api/trips?account_id={a['account_id']}&start={now - two_weeks - 86400000}&end={now}"
+        )
+        self.assertEqual(self.call(b, "GET", url).status_code, 422)
         self.assertEqual(listed[left]["start"], [40.03, -74.0])
         self.assertEqual(listed[left]["start_label"], "near 40.0300,-74.0000")
         self.assertGreater(listed[left]["distance_m"], 3100, "the stretch before it's noticed")
