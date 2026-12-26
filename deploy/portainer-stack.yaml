@@ -14,6 +14,7 @@ services:
       NARAHEM_GOOGLE_MAPS_API_KEY: ${NARAHEM_GOOGLE_MAPS_API_KEY:-} #optional: your own browser key; blank = OpenStreetMap
       NARAHEM_TEXTBELT_KEY: ${NARAHEM_TEXTBELT_KEY:-} #optional: Textbelt key for text messages; overrides Admin settings
       NARAHEM_ALLOW_ALEXA: ${NARAHEM_ALLOW_ALEXA:-false} #optional: true lets you link an Alexa skill (docs/alexa.md)
+      NARAHEM_ALLOW_HOME_ASSISTANT: ${NARAHEM_ALLOW_HOME_ASSISTANT:-false} #optional: true lets Home Assistant connect (docs/home-assistant.md)
     volumes:
       - ${NARAHEM_DIR:-/opt/docker/narahem}/server-data:/data #optional base folder: keys, keep private
       - ${NARAHEM_DIR:-/opt/docker/narahem}/exports:/exports # readable redacted reports, safe to share

@@ -20,7 +20,6 @@ from tests import test_demo_family, test_relay, test_setup
 class HomeAssistantTests(unittest.TestCase):
     """The admin makes a key for chosen members; Home Assistant reads them and rings phones."""
 
-    setUp = test_relay.RelayTests.setUp
     start = test_relay.RelayTests.start
     tearDown = test_relay.RelayTests.tearDown
     setup_owner = test_relay.RelayTests.setup_owner
@@ -32,6 +31,11 @@ class HomeAssistantTests(unittest.TestCase):
     roster = test_relay.RelayTests.roster
     bootstrap = test_relay.RelayTests.bootstrap
     family = test_demo_family.DemoFamilyTests.family
+
+    def setUp(self):
+        """Starts a server with Home Assistant allowed, as the add-on and opted-in stacks do."""
+        with patch.dict(os.environ, {home_assistant.ENVIRONMENT: "true"}):
+            test_relay.RelayTests.setUp(self)
 
     def move_in(self):
         """Moves the demo family in and returns it with the household's {name: account_id}."""
@@ -56,6 +60,24 @@ class HomeAssistantTests(unittest.TestCase):
         client = TestClient(self.app, base_url=f"http://{host}" if host else test_setup.PUBLIC)
         client.headers["Authorization"] = "Bearer " + key
         return client
+
+    def test_without_the_setting_there_is_no_home_assistant(self):
+        _, names = self.move_in()
+        key = self.make_key([names["Maya"]])
+        with patch.dict(os.environ, {home_assistant.ENVIRONMENT: ""}):
+            self.app = test_setup.create_app(
+                self.db_url, self.path, test_setup.PUBLIC, mail_worker=False
+            )
+        with TestClient(self.app, base_url=test_setup.PUBLIC) as client:
+            client.cookies.update(self.client.cookies)
+            client.headers.update(self.client.headers)
+            self.assertEqual(client.get("/api/home-assistant").status_code, 404)
+            self.assertEqual(client.get("/api/admin").status_code, 200)
+        with self.assistant(key) as assistant:
+            self.assertEqual(assistant.get("/api/home-assistant/v1/household").status_code, 404)
+        self.assertFalse(home_assistant.enabled())
+        with patch.dict(os.environ, {home_assistant.ENVIRONMENT: " Yes "}):
+            self.assertTrue(home_assistant.enabled())
 
     def test_home_assistant_sees_only_the_chosen_members(self):
         _, names = self.move_in()
@@ -324,7 +346,10 @@ class HomeAssistantTests(unittest.TestCase):
         self.assertEqual(maps.json(), {"provider": "openstreetmap", "api_key": ""})
         self.assertEqual(maps.headers["cache-control"], "no-store")
         self.assertEqual(self.client.get("/api/home-assistant/v1/maps").status_code, 401)
-        with patch.dict(os.environ, {"NARAHEM_GOOGLE_MAPS_API_KEY": "synthetic-maps-key"}):
+        with patch.dict(
+            os.environ,
+            {"NARAHEM_GOOGLE_MAPS_API_KEY": "synthetic-maps-key", home_assistant.ENVIRONMENT: "1"},
+        ):
             self.app = test_setup.create_app(
                 self.db_url, self.path, test_setup.PUBLIC, mail_worker=False
             )

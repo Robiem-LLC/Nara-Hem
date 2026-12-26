@@ -30,7 +30,7 @@
     },
     "error": {
       "invalid_key": "The server didn't accept this key. Check it starts with nhha_ and hasn't been revoked.",
-      "cannot_connect": "Couldn't reach a Nära Hem server at that address."
+      "cannot_connect": "Couldn't reach Nära Hem's Home Assistant connection at that address. Check the address, and that the server's stack has NARAHEM_ALLOW_HOME_ASSISTANT=true."
     },
     "abort": {
       "already_configured": "This household is already set up.",

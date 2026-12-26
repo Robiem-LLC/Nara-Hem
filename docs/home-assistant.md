@@ -76,15 +76,20 @@ like "when someone arrives home after a drive, turn on the porch light".
 
 ## Set it up
 
-1. **Install the integration.** In Home Assistant 2026.11 and later, open **Settings →
+1. **Turn it on for your server.** Home Assistant is off unless the server allows it: add
+   `NARAHEM_ALLOW_HOME_ASSISTANT=true` to your stack's environment variables and redeploy. Until
+   then, Admin settings has no Home Assistant card and the server answers none of its requests.
+   The add-on below turns it on by itself. To turn it off again, remove the variable and redeploy;
+   keys are kept but stop working.
+2. **Install the integration.** In Home Assistant 2026.11 and later, open **Settings →
    Marketplace** (older versions: HACS), search for **Nära Hem**, install it and restart Home
    Assistant. Until it's listed there, open ⋮ → **Custom repositories** and add this repository's
    address as type **Integration** first. (Without the Marketplace, copy
    `custom_components/narahem` into your Home Assistant `config/custom_components`.)
-2. **Make a key.** In Nära Hem's web app, open **Admin settings → Home Assistant**, tick the
+3. **Make a key.** In Nära Hem's web app, open **Admin settings → Home Assistant**, tick the
    members Home Assistant may see (and, if you like, **Also let Home Assistant manage members,
    places and settings**) and choose **Make key**. Copy the key: it's shown once.
-3. **Add the household.** In Home Assistant, go to **Settings → Devices & services → Add
+4. **Add the household.** In Home Assistant, go to **Settings → Devices & services → Add
    integration → Nära Hem**, and enter your server's address (the one you use in a browser) and
    the key.
 
@@ -100,9 +105,10 @@ separate Docker stack. Home Assistant backs it up with its own backups.
 
 1. In Home Assistant, go to **Settings → Add-ons → Add-on store** (newer versions call add-ons
    _apps_), open ⋮ → **Repositories** and add this repository's address.
-2. Install **Nära Hem**, then the integration (step 1 of [Set it up](#set-it-up)). On its **Configuration** tab, set **Public address** to the `https://`
-   address your household's phones will use: your reverse proxy, Cloudflare Tunnel or similar
-   must forward it to port 8080 on the Home Assistant machine.
+2. Install the **Nära Hem** add-on, and the integration (step 2 of [Set it up](#set-it-up)). On
+   the add-on's **Configuration** tab, set **Public address** to the `https://` address your
+   household's phones will use: your reverse proxy, Cloudflare Tunnel or similar must forward it
+   to port 8080 on the Home Assistant machine.
 3. Start it, open the **Log** tab and copy the first-run setup token, then open the public
    address in a browser and finish [first-time setup](setup.md). Set up email (or text
    messages) in Admin settings before inviting anyone: phones join with a code sent that way.
@@ -155,8 +161,9 @@ stack or Compose file ([`deploy/`](../deploy)).
 
 - **"The server didn't accept this key"**: it was mistyped, revoked, or the account that made it
   is no longer the administrator. Make a new one.
-- **"Couldn't reach a Nära Hem server"**: check the address opens Nära Hem in a browser on the
-  Home Assistant machine's network.
+- **"Couldn't reach Nära Hem's Home Assistant connection"**: check the server's stack has
+  `NARAHEM_ALLOW_HOME_ASSISTANT=true`, and that the address opens Nära Hem in a browser on the Home
+  Assistant machine's network.
 - **A member's entities are unavailable**: their key no longer includes them, or they were
   removed from the household.
 - **Ring phone is greyed out**: their phone doesn't have Find my phone turned on.

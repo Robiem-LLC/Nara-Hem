@@ -291,6 +291,8 @@ def add_household(origin, token, server, key):
 
 def homeassistant(output):
     """Records Nära Hem's page in Home Assistant, with the showcase family driving about."""
+    # The showcase server runs in this process; Home Assistant is off unless allowed.
+    os.environ["NARAHEM_ALLOW_HOME_ASSISTANT"] = "true"
     with tempfile.TemporaryDirectory(prefix="narahem-homeassistant-") as folder:
         folder = Path(folder)
         server, phones, profile, _demo = household(folder, output)

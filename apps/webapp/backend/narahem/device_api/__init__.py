@@ -659,21 +659,22 @@ def install(
     )
     push_subscriptions.install(app, approved=approved, cipher=cipher, database=database)
 
-    home_assistant.install(
-        app,
-        active_devices=active_devices,
-        admin=admin,
-        alert_memory=alert_memory,
-        cipher=cipher,
-        database=database,
-        maps_key=maps_key,
-        member_name=member_name,
-        places_manifest=places_manifest,
-        server_places=server_places,
-        store_command=store_command,
-        trip_endpoint_labels=trip_endpoint_labels,
-        trip_processor=trip_processor,
-    )
+    if home_assistant.enabled():
+        home_assistant.install(
+            app,
+            active_devices=active_devices,
+            admin=admin,
+            alert_memory=alert_memory,
+            cipher=cipher,
+            database=database,
+            maps_key=maps_key,
+            member_name=member_name,
+            places_manifest=places_manifest,
+            server_places=server_places,
+            store_command=store_command,
+            trip_endpoint_labels=trip_endpoint_labels,
+            trip_processor=trip_processor,
+        )
 
     if alexa_api.enabled():
         alexa_hooks |= alexa_api.install(

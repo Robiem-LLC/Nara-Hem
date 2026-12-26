@@ -18,7 +18,8 @@ What this means:
   - For somewhere that is not a saved place, the server sends that one coordinate to Google's Geocoding API (if the server's Maps key allows it) or to OpenStreetMap Nominatim, to get a street address for the alert or for a trip's start or end (once per trip). Set `NARAHEM_ALERT_ADDRESSES=0` to turn this off.
   - Apple and Google push services carry only a few fixed messages ("A household update is available", "Household alert", the Find My Phone ring) and see when each phone is woken. They never get names, places, alert text or locations: the phone fetches those from your server over HTTPS.
   - Map tile providers see the regions viewed in the apps and the web app.
-  - If you make a Home Assistant key, that Home Assistant server gets the location, place,
+  - Home Assistant is off unless the server's stack sets `NARAHEM_ALLOW_HOME_ASSISTANT=true` (the
+    Home Assistant add-on sets it). If you then make a Home Assistant key, that Home Assistant server gets the location, place,
     battery, latest trip and alerts of the members you ticked, every 30 seconds, and can ring
     their phones. Anyone who can use your Home Assistant can see them. If the key may manage the
     household, Home Assistant's administrators can also invite and remove members, save places

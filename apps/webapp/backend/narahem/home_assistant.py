@@ -59,6 +59,9 @@ from narahem.schemas import (
 from narahem.trip_processing import meters
 
 PREFIX = "nhha_"
+# Off unless the stack turns it on (the Home Assistant add-on does): without it there's no
+# Home Assistant card in Admin settings and none of these routes exist.
+ENVIRONMENT = "NARAHEM_ALLOW_HOME_ASSISTANT"
 INTERNAL_HOSTS = "NARAHEM_INTERNAL_HOSTS"
 API = "/api/home-assistant/v1/"
 # A phone counts as driving while its latest fix is part of a trip and no older than this.
@@ -88,6 +91,11 @@ ROUTE_POINTS = 300
 def internal_hosts():
     """Returns the extra host names (with port, if any) Home Assistant may use for API."""
     return {h.strip().lower() for h in os.environ.get(INTERNAL_HOSTS, "").split(",") if h.strip()}
+
+
+def enabled():
+    """Returns True if the server was started with Home Assistant allowed."""
+    return os.environ.get(ENVIRONMENT, "").strip().lower() in ("1", "true", "yes")
 
 
 def seal(public_key, data):

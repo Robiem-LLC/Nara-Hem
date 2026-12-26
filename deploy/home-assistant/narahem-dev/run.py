@@ -54,6 +54,8 @@ def main():
         NARAHEM_DATA_DIR="/data",
         DATABASE_URL="sqlite:////data/narahem.db",
         NARAHEM_INTERNAL_HOSTS=f"{host}:{PORT}",
+        # Running inside Home Assistant means the integration is wanted.
+        NARAHEM_ALLOW_HOME_ASSISTANT="true",
     )
     if options.get("google_maps_api_key"):
         os.environ["NARAHEM_GOOGLE_MAPS_API_KEY"] = options["google_maps_api_key"]

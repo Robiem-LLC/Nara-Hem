@@ -82,6 +82,7 @@ HTTPS in front of it (next section).
 | `NARAHEM_GOOGLE_MAPS_API_KEY`                    | none: OpenStreetMap        | Google Maps browser key ([Google Maps](../docs/google-maps.md)).                           |
 | `NARAHEM_TEXTBELT_KEY`                           | none                       | Textbelt key for text messages. You can also add it in **Admin settings**; this one wins.  |
 | `NARAHEM_ALLOW_ALEXA`                            | `false`                    | `true` lets you link the Alexa skill ([Alexa](../docs/alexa.md)).                          |
+| `NARAHEM_ALLOW_HOME_ASSISTANT`                   | `false`                    | `true` lets Home Assistant connect ([Home Assistant](../docs/home-assistant.md)).          |
 | `NARAHEM_ALERT_ADDRESSES`                        | on                         | `0` stops street-address lookups for alerts and trips ("left an unsaved place").           |
 | `NARAHEM_STORAGE_QUOTA_MIB`                      | `512`                      | Most space encrypted records may use, in MiB.                                              |
 | `NARAHEM_SETUP_TOKEN`                            | generated                  | Your own first-run setup token (8–256 characters). Only used until setup is done.          |
