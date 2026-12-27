@@ -481,10 +481,8 @@
       'An optional skill that answers where household members are and rings their phones, ' +
         'from your own server.',
     ],
-    support: [
-      'Support',
-      'Ways to help: with the code on GitHub, or with the running costs through Ko-fi.',
-    ],
+    // The Support screen says it all itself.
+    support: null,
     homeassistant: [
       'Home Assistant integration',
       'Optional: the household in Home Assistant, for dashboards and automations, with the ' +
@@ -508,14 +506,17 @@
       : screen === 'trips' && options.member && S.tripsByMember?.[options.member]
         ? today(tripDays(S.tripsByMember[options.member]))
         : today(screen === 'trips' ? tripDays(snap.view) : snap.view);
-    const [title, text] = ABOUT[screen] || ABOUT.map;
+    const about = Object.hasOwn(ABOUT, screen) ? ABOUT[screen] : ABOUT.map;
     app.innerHTML =
       today(snap.header) +
       S.map.nav +
       '<div id="message" role="status" aria-live="polite" hidden></div><div id="view">' +
       body +
       '</div>' +
-      `<section class="site-about"><h2>${escape(title)}</h2><p>${escape(text)}</p></section>` +
+      (about
+        ? `<section class="site-about"><h2>${escape(about[0])}</h2>` +
+          `<p>${escape(about[1])}</p></section>`
+        : '') +
       siteFooter();
     siteHeader();
     for (const button of app.querySelectorAll('#app-nav button, .site-actions [id^="open-"]')) {
