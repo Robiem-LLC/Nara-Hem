@@ -407,7 +407,7 @@
         .join('');
       return `
       <section class="card site-support">
-        <p class="eyebrow">Support</p>
+        <p class="eyebrow">Support us</p>
         <h2>Help keep ${escape(NAME)} free</h2>
         <p class="site-support-lead">${escape(NAME)} is free and open source, with no ads and no
         tracking, and families run it on their own servers. If it's useful to yours, there are two
@@ -599,7 +599,7 @@
       .querySelector('#app-nav')
       ?.insertAdjacentHTML(
         'beforeend',
-        '<button id="open-support" class="secondary site-support-tab">Support</button>',
+        '<button id="open-support" class="secondary site-support-tab">Support us</button>',
       );
   }
 
@@ -622,7 +622,7 @@
       ['Privacy', 'privacy.html'],
       ['Terms', 'terms.html'],
       ['GitHub', SITE.github],
-      ['Support', '#support'],
+      ['Support us', '#support'],
     ]
       .filter(([, href]) => href)
       .map(([label, href]) => `<a href="${escape(href)}">${label}</a>`)
