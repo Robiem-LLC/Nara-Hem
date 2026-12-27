@@ -1169,7 +1169,6 @@ async function manageHousehold(user) {
   if (user.role === 'admin') {
     if (textingOn) inviteByPhone();
     bind('invite', async (data) => {
-      if (!data.phone) delete data.phone;
       const r = await api('/api/invitations', 'POST', data);
       await manageHousehold(user);
       notice(invitationNotice(r));
@@ -1250,16 +1249,11 @@ function memberCard(account, user) {
   return row;
 }
 
-/** With text messages on, the invite form takes a phone number, or an email and a phone. */
+/** With text messages on, the invite form takes an email address or a phone number. */
 function inviteByPhone() {
   const contact = view.querySelector('#invite [name=email]');
-  const extra = document.getElementById('invite-phone-field');
   contact.type = 'text';
   contact.labels[0].textContent = 'Member email or phone number';
-  contact.addEventListener('input', () => {
-    extra.hidden = !contact.value.includes('@');
-    if (extra.hidden) extra.querySelector('input').value = '';
-  });
 }
 
 /** Describes where an invitation went, and why any text or email couldn't be sent. */
