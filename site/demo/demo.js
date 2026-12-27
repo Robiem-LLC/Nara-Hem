@@ -390,6 +390,9 @@
         </div>
       </section>`,
     support: () => {
+      const kofi = SITE.kofi
+        ? `<a href="${escape(SITE.kofi)}" target="_blank" rel="noopener">Ko-fi</a>`
+        : 'Ko-fi';
       const costs = SITE.kofi
         ? linkButton('Contribute to the costs', SITE.kofi)
         : '<p class="subtle">Coming soon.</p>';
@@ -430,6 +433,9 @@
           <li>Leave a review in the App Store or on Google Play.</li>
           <li>Tell a friend who wants family location sharing without handing their data to a
           company.</li>
+          <li>Even if you don't donate, leave a kind word on ${kofi}!
+          It's mostly a personal ego boost, but who knows, it might end up featured as a review on
+          this site.</li>
         </ul>
         ${words ? `<h3>What people say</h3><div class="site-quotes">${words}</div>` : ''}
       </section>`;
