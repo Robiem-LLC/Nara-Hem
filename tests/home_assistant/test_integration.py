@@ -254,6 +254,30 @@ async def test_a_member_ticked_later_gets_entities(
     assert hass.states.get("device_tracker.grandma_rosa").state == STATE_UNAVAILABLE
 
 
+async def test_drives_dont_crowd_the_logbook_and_battery_details_are_kept(
+    hass: HomeAssistant, aioclient_mock, household
+) -> None:
+    maya = household["members"][0]
+    maya["location"].update(captured_at=1798000045000, charging=True)
+    await add_entry(hass, aioclient_mock, household)
+    last_seen = hass.states.get("sensor.maya_last_seen").state
+    assert last_seen.endswith(":00+00:00"), "to the minute, not every check-in"
+    assert hass.states.get("sensor.maya_still_since").state != "unknown"
+
+    # Driving, with a location that left out the battery details.
+    maya["driving"] = True
+    del maya["location"]["battery"], maya["location"]["charging"]
+    await refresh(hass, aioclient_mock, household)
+    assert hass.states.get("sensor.maya_still_since").state == "unknown"
+    assert hass.states.get("sensor.maya_battery").state == "81"
+    assert hass.states.get("binary_sensor.maya_charging").state == "on"
+
+    # Not sharing at all: nothing is kept.
+    maya["location"] = None
+    await refresh(hass, aioclient_mock, household)
+    assert hass.states.get("sensor.maya_battery").state == "unknown"
+
+
 async def test_a_revoked_key_asks_for_a_new_one(
     hass: HomeAssistant, aioclient_mock, household
 ) -> None:

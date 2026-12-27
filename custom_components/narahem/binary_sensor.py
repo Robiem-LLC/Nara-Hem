@@ -24,6 +24,8 @@ class NaraHemBinaryDescription(BinarySensorEntityDescription):
     """A yes-or-no sensor and how to read it from a member."""
 
     value: Callable[[dict[str, Any]], bool | None]
+    # A phone sometimes sends a location without this; keep the last value it did send.
+    keep_last: bool = False
 
 
 BINARY_SENSORS = (
@@ -36,6 +38,7 @@ BINARY_SENSORS = (
         key="charging",
         device_class=BinarySensorDeviceClass.BATTERY_CHARGING,
         value=lambda m: (m.get("location") or {}).get("charging"),
+        keep_last=True,
     ),
     NaraHemBinaryDescription(
         key="sharing",
@@ -67,8 +70,16 @@ class NaraHemBinarySensor(NaraHemMemberEntity, BinarySensorEntity):
         """Keeps the description that says how to read the value."""
         super().__init__(coordinator, member_id, description.key)
         self.entity_description = description
+        self._last: bool | None = None
 
     @property
     def is_on(self) -> bool | None:
-        """Returns the value from the server's latest answer."""
-        return self.entity_description.value(self.member)
+        """Returns the value from the server's latest answer, or the last one the phone sent
+        when its newest location left it out.
+        """
+        value = self.entity_description.value(self.member)
+        if not self.entity_description.keep_last or not self.member.get("location"):
+            return value
+        if value is not None:
+            self._last = value
+        return self._last

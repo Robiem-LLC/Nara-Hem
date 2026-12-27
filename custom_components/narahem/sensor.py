@@ -26,6 +26,14 @@ def when(milliseconds: int | float | None) -> datetime | None:
     return datetime.fromtimestamp(milliseconds / 1000, UTC) if milliseconds else None
 
 
+def minute(milliseconds: int | float | None) -> datetime | None:
+    """Like when(), to the minute: a phone checking in every few seconds while driving would
+    otherwise fill the logbook with a change each time.
+    """
+    moment = when(milliseconds)
+    return moment.replace(second=0, microsecond=0) if moment else None
+
+
 def place(member: dict[str, Any]) -> str | None:
     """Returns the saved place the member is at, "Away" when at none, or None if unknown."""
     if not member.get("location"):
@@ -49,6 +57,8 @@ class NaraHemSensorDescription(SensorEntityDescription):
 
     value: Callable[[dict[str, Any]], Any]
     attributes: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    # A phone sometimes sends a location without this; keep the last value it did send.
+    keep_last: bool = False
 
 
 SENSORS = (
@@ -59,6 +69,7 @@ SENSORS = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value=lambda m: (m.get("location") or {}).get("battery"),
+        keep_last=True,
     ),
     NaraHemSensorDescription(
         key="speed",
@@ -71,13 +82,14 @@ SENSORS = (
     NaraHemSensorDescription(
         key="still_since",
         device_class=SensorDeviceClass.TIMESTAMP,
-        value=lambda m: when(m.get("still_since")),
+        # Nothing while driving: the server moves it with every location until they stop.
+        value=lambda m: None if m.get("driving") else when(m.get("still_since")),
     ),
     NaraHemSensorDescription(
         key="last_seen",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value=lambda m: when((m.get("location") or {}).get("captured_at")),
+        value=lambda m: minute((m.get("location") or {}).get("captured_at")),
     ),
     NaraHemSensorDescription(
         key="last_trip_distance",
@@ -128,11 +140,19 @@ class NaraHemSensor(NaraHemMemberEntity, SensorEntity):
         """Keeps the description that says how to read the value."""
         super().__init__(coordinator, member_id, description.key)
         self.entity_description = description
+        self._last: Any = None
 
     @property
     def native_value(self) -> Any:
-        """Returns the value from the server's latest answer."""
-        return self.entity_description.value(self.member)
+        """Returns the value from the server's latest answer, or the last one the phone sent
+        when its newest location left it out.
+        """
+        value = self.entity_description.value(self.member)
+        if not self.entity_description.keep_last or not self.member.get("location"):
+            return value
+        if value is not None:
+            self._last = value
+        return self._last
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
