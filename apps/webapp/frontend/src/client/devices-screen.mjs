@@ -256,6 +256,16 @@ export async function devices() {
     }
     el('device-list').append(deviceRow(d));
   }
+  // The browser access card only appears when it has something to approve, manage or repair.
+  const card = el('browser-access');
+  if (card) {
+    const filled = [
+      'pending-browser-approvals',
+      'browser-access-devices',
+      'membership-repair',
+    ].some((id) => el(id)?.childElementCount);
+    card.hidden = !filled || state.mode === 'places';
+  }
 }
 
 /** Signs and sends a ring or stop command to a phone. */

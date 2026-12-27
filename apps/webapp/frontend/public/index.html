@@ -900,12 +900,10 @@
             </form>
           </div>
         </section>
-        <section class="card" id="browser-access">
+        <!-- Shown only while there's something here: a browser to approve, another browser to
+          manage, or revoked accounts to take out of the encryption list. -->
+        <section class="card" id="browser-access" hidden>
           <h3>Browser location access</h3>
-          <p class="subtle">
-            Approve and manage browser identities here. Phones register by email and are revoked
-            only from Manage Household.
-          </p>
           <div id="pending-browser-approvals"></div>
           <div id="browser-access-devices"></div>
           <div id="membership-repair"></div>
