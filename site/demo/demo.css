@@ -324,6 +324,11 @@ main {
   vertical-align: middle;
 }
 
+/* The Support tab, flush right on the row of the app's tabs. */
+.site-support-tab {
+  margin-left: auto;
+}
+
 /* The Support screen: two ways to help side by side, then other ways and kind words. */
 .site-support-lead {
   max-width: 62ch;

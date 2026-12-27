@@ -582,11 +582,17 @@
             '<button id="open-alexa" class="secondary">Alexa</button>' +
             '</div></div>' +
             '<button id="open-homeassistant" class="secondary">Home Assistant</button>' +
-            '<button id="open-support" class="secondary">Support</button>' +
             linkButton('GitHub', SITE.github, true) +
             linkButton('Install', SITE.install || 'setup.html', false, false) +
             '</div>',
         ),
+      );
+    // Support sits at the right end of the app's own tabs, on the line with Household map.
+    app
+      .querySelector('#app-nav')
+      ?.insertAdjacentHTML(
+        'beforeend',
+        '<button id="open-support" class="secondary site-support-tab">Support</button>',
       );
   }
 
