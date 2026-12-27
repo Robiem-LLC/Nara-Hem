@@ -30,6 +30,9 @@ const STYLE = `
     color: var(--app-header-text-color, #fff); font-size: 20px; }
   header .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   header select { font: inherit; font-size: 14px; }
+  header a.open { color: inherit; font-size: 14px; text-decoration: none; white-space: nowrap;
+    border: 1px solid currentColor; border-radius: 16px; padding: 4px 12px; opacity: .9; }
+  header a.open:hover { opacity: 1; }
   nav { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--divider-color); }
   nav button { border: 0; background: none; padding: 10px 16px; font: inherit; cursor: pointer;
     color: var(--secondary-text-color); border-bottom: 2px solid transparent; }
@@ -530,7 +533,7 @@ class NaraHemPanel extends HTMLElement {
     const message = this.message ? `<p class="message">${esc(this.message)}</p>` : '';
     this.root.innerHTML =
       `<header><ha-menu-button></ha-menu-button><span class="title">Nära Hem · ` +
-      `${esc(this.data.household.name)}</span>${picker}</header>` +
+      `${esc(this.data.household.name)}</span>${picker}${this.openLink()}</header>` +
       `<nav>${tabs}</nav><main>${message}${this.content()}</main>`;
     const menu = this.root.querySelector('ha-menu-button');
     if (menu) {
@@ -538,6 +541,14 @@ class NaraHemPanel extends HTMLElement {
       menu.narrow = this._narrow;
     }
     if (MAP_TABS.includes(this.view.tab)) this.drawMap();
+  }
+
+  /** A link to the household's own web app, for what stays there, like approving browsers. */
+  openLink() {
+    const address = this.data.household.address;
+    return /^https?:\/\//.test(address || '')
+      ? `<a class="open" href="${esc(address)}" target="_blank" rel="noopener">Open Nära Hem ↗</a>`
+      : '';
   }
 
   content() {
