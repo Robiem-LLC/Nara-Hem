@@ -310,3 +310,64 @@ main {
   opacity: 1;
   text-decoration: underline;
 }
+
+/* The Home Assistant tab's experimental tag. */
+.site-experimental {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid #f59e0b88;
+  color: #fbbf24;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  vertical-align: middle;
+}
+
+/* The Support screen: two ways to help side by side, then other ways and kind words. */
+.site-support-lead {
+  max-width: 62ch;
+  line-height: 1.6;
+}
+.site-support-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin: 18px 0 24px;
+}
+.site-support-option {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid #ffffff1a;
+  background: #ffffff0a;
+}
+.site-support-option p {
+  flex: 1;
+  line-height: 1.55;
+}
+.site-support ul {
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.site-quotes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+.site-quote {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #ffffff0a;
+  border-left: 3px solid var(--accent, #f6c25b);
+}
+.site-quote blockquote {
+  margin: 0 0 8px;
+  line-height: 1.55;
+}
+.site-quote figcaption {
+  opacity: 0.75;
+  font-size: 0.9rem;
+}

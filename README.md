@@ -8,7 +8,7 @@ Android apps and the browser connect to it.
 - **Trips:** each drive, with distance, top speed and the route.
 - **Find my phone:** ring a household member's phone, if they've turned it on in the app.
 - **Alexa (optional):** "Alexa, ask Close to Home where Sam is."
-- **Home Assistant (optional):** chosen members as devices, with their location, place, trips,
+- **Home Assistant (optional, experimental):** chosen members as devices, with their location, place, trips,
   battery, alerts and a button that rings their phone, and a Nära Hem page in Home Assistant's
   sidebar with the map, trips, places, members and the main settings. The server can also run as a
   Home Assistant add-on. See [docs/home-assistant.md](docs/home-assistant.md).
@@ -24,8 +24,17 @@ browsers only get household data once they've been approved.
 - **Apps:** sign in with your server's address and your account; your server's invitation email
   has the download links.
 - **Alexa:** [docs/alexa.md](docs/alexa.md).
-- **Home Assistant:** [docs/home-assistant.md](docs/home-assistant.md): the integration, and an
-  add-on that runs the server inside Home Assistant.
+- **Home Assistant (experimental):** either way, Home Assistant needs the integration, and the
+  server needs a key for it. Full steps: [docs/home-assistant.md](docs/home-assistant.md).
+  - **Server in Docker:** add `NARAHEM_ALLOW_HOME_ASSISTANT=true` to the stack and redeploy.
+    Install **Nära Hem** from Home Assistant's Marketplace (HACS before 2026.11; until it's listed,
+    add this repository as a custom repository of type Integration) and restart Home Assistant.
+    In Nära Hem's **Admin settings → Home Assistant**, make a key, then in Home Assistant add the
+    **Nära Hem** integration with your server's address and the key.
+  - **Server as a Home Assistant add-on:** in **Settings → Add-ons → Add-on store → ⋮ →
+    Repositories**, add this repository, install **Nära Hem**, set its public address and start
+    it. Install the integration as above, finish first-time setup at the public address, make a
+    key, and enter it on the **Nära Hem discovered** card.
 
 ## Roadmap
 

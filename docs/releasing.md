@@ -44,6 +44,11 @@ In GitHub, open **Actions**, pick the workflow, click **Run workflow** and choos
 in place of the TestFlight button, and the Google Play badge in place of the Android download on the
 Android page and in the install guide. On a phone, a badge opens the store's app.
 
+The same file feeds the website's **Support** screen: `kofi` is the Ko-fi page that **Contribute
+to the costs** opens (until it's set, the screen says "Coming soon"), and `testimonials` is a list
+of `{"quote": "…", "name": "…"}` shown under **What people say** (the section is left out while
+the list is empty). **Contribute to the code** opens the repository on GitHub.
+
 Invitation emails take their app links from two repository variables (**Settings** → **Secrets and
 variables** → **Actions** → **Variables**): `NARAHEM_IOS_APP_URL` (TestFlight until set) and
 `NARAHEM_ANDROID_APP_URL` (the latest GitHub Release APK until set). Set them to the `app_store` and

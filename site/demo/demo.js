@@ -199,6 +199,7 @@
     android: 'map',
     alexa: 'map',
     homeassistant: 'map',
+    support: 'map',
   };
   const NAV = {
     'open-map': 'map',
@@ -210,6 +211,7 @@
     'open-android': 'android',
     'open-alexa': 'alexa',
     'open-homeassistant': 'homeassistant',
+    'open-support': 'support',
   };
   const NAME = SITE.name || 'Nära Hem';
 
@@ -353,7 +355,8 @@
       <section class="card site-app site-alexa">
         ${homeAssistantVideo()}
         <div>
-          <p class="eyebrow">Home Assistant integration</p>
+          <p class="eyebrow">Home Assistant integration
+            <span class="site-experimental">Experimental</span></p>
           <h2>Your household in Home Assistant</h2>
           <div class="site-ha" aria-label="Example Home Assistant entities">
             <p class="site-ha-tabs"><b>${escape(NAME)}</b> Map · Trips · Places · Members · Settings</p>
@@ -386,6 +389,51 @@
           <div class="links site-alexa-badge">${homeAssistantBadges()}</div>
         </div>
       </section>`,
+    support: () => {
+      const costs = SITE.kofi
+        ? linkButton('Contribute to the costs', SITE.kofi)
+        : '<p class="subtle">Coming soon.</p>';
+      const words = (SITE.testimonials || [])
+        .filter((t) => t?.quote)
+        .map(
+          (t) =>
+            `<figure class="site-quote"><blockquote>${escape(t.quote)}</blockquote>` +
+            (t.name ? `<figcaption>${escape(t.name)}</figcaption>` : '') +
+            '</figure>',
+        )
+        .join('');
+      return `
+      <section class="card site-support">
+        <p class="eyebrow">Support</p>
+        <h2>Help keep ${escape(NAME)} free</h2>
+        <p class="site-support-lead">${escape(NAME)} is free and open source, with no ads and no
+        tracking, and families run it on their own servers. If it's useful to yours, there are two
+        ways to help.</p>
+        <div class="site-support-options">
+          <div class="site-support-option">
+            <h3>Contribute to the code</h3>
+            <p>Report a bug, suggest a feature, improve a translation or send a pull request.
+            Every issue and idea is read.</p>
+            <div class="links">${linkButton('Contribute to the code', SITE.github)}</div>
+          </div>
+          <div class="site-support-option">
+            <h3>Contribute to the costs</h3>
+            <p>The app store accounts, the push notification relays and the website cost money
+            every year. A one-off or monthly contribution through Ko-fi keeps ${escape(NAME)}
+            free for everyone.</p>
+            <div class="links">${costs}</div>
+          </div>
+        </div>
+        <h3>Other ways to help</h3>
+        <ul>
+          <li>Star the project on GitHub, so others find it.</li>
+          <li>Leave a review in the App Store or on Google Play.</li>
+          <li>Tell a friend who wants family location sharing without handing their data to a
+          company.</li>
+        </ul>
+        ${words ? `<h3>What people say</h3><div class="site-quotes">${words}</div>` : ''}
+      </section>`;
+    },
   };
 
   /** The short description shown under each screen. */
@@ -432,6 +480,10 @@
       'Alexa integration',
       'An optional skill that answers where household members are and rings their phones, ' +
         'from your own server.',
+    ],
+    support: [
+      'Support',
+      'Ways to help: with the code on GitHub, or with the running costs through Ko-fi.',
     ],
     homeassistant: [
       'Home Assistant integration',
@@ -530,6 +582,7 @@
             '<button id="open-alexa" class="secondary">Alexa</button>' +
             '</div></div>' +
             '<button id="open-homeassistant" class="secondary">Home Assistant</button>' +
+            '<button id="open-support" class="secondary">Support</button>' +
             linkButton('GitHub', SITE.github, true) +
             linkButton('Install', SITE.install || 'setup.html', false, false) +
             '</div>',
@@ -556,6 +609,7 @@
       ['Privacy', 'privacy.html'],
       ['Terms', 'terms.html'],
       ['GitHub', SITE.github],
+      ['Support', '#support'],
     ]
       .filter(([, href]) => href)
       .map(([label, href]) => `<a href="${escape(href)}">${label}</a>`)

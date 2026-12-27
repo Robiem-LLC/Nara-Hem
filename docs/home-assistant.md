@@ -1,5 +1,8 @@
 # Home Assistant
 
+> ⚠️ Home Assistant support is experimental: it works and is tested, but may still change
+> between releases.
+
 Show your household in Home Assistant. Each member you choose becomes a device with:
 
 | Entity                                                   | What it shows                                                                                    |

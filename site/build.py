@@ -245,7 +245,8 @@ def main(media, output):
     config = json.loads((HERE / "site.json").read_text())
     for key, name in LINKS.items():
         config[key] = os.environ.get(name, "").strip()
-    values = {key: html.escape(value) for key, value in config.items()}
+    # Pages fill in text settings; lists, like testimonials, are only for the demo's data.
+    values = {key: html.escape(value) for key, value in config.items() if isinstance(value, str)}
     # The public server image, e.g. ghcr.io/<owner>/narahem; CI passes it in.
     values["image"] = html.escape(os.environ.get("SITE_IMAGE", "ghcr.io/<owner>/narahem"))
     values["testflight_button"] = button(config["testflight"], "Join on TestFlight")
@@ -294,7 +295,12 @@ def main(media, output):
     }
     # What the page needs from site.json, and which phone videos this build has.
     demo["site"] = {
-        **{k: config.get(k, "") for k in ("name", "github", "testflight", "android", "contact")},
+        **{
+            k: config.get(k, "")
+            for k in ("name", "github", "testflight", "android", "contact", "kofi")
+        },
+        # Kind words for the Support screen, each {"quote", "name"}; none, no section.
+        "testimonials": config.get("testimonials", []),
         "alexa_name": config.get("alexa_name") or config["name"],
         "install": "setup.html",
         **{store: config.get(store, "") for store in BADGE_FILES},
