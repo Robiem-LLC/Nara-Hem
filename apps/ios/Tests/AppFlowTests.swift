@@ -151,6 +151,39 @@ final class AppFlowTests: XCTestCase {
         app.settings.saveProfileImage(image)
         try await finishWork(app)
         XCTAssertTrue(fake.calls.contains("savePhoto"))
+        XCTAssertEqual(app.settings.photoMessage, "Photo saved.")
+    }
+
+    func testADetailedCameraPhotoIsMadeSmallEnoughToShare() throws {
+        // A 12-megapixel-sized photo full of fine detail, like a camera shot.
+        var generator = SystemRandomNumberGenerator()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let photo = UIGraphicsImageRenderer(
+            size: CGSize(width: 3024, height: 4032), format: format
+        ).image { context in
+            for _ in 0..<6000 {
+                UIColor(
+                    red: .random(in: 0...1, using: &generator),
+                    green: .random(in: 0...1, using: &generator),
+                    blue: .random(in: 0...1, using: &generator), alpha: 1
+                ).setFill()
+                context.fill(
+                    CGRect(
+                        x: .random(in: 0..<3024, using: &generator),
+                        y: .random(in: 0..<4032, using: &generator),
+                        width: .random(in: 2...60, using: &generator),
+                        height: .random(in: 2...60, using: &generator)))
+            }
+        }
+        let jpeg = try XCTUnwrap(ProfilePhoto.jpeg(from: photo))
+        XCTAssertLessThanOrEqual(jpeg.count, ProfilePhoto.maxBytes)
+        let shared = try XCTUnwrap(UIImage(data: jpeg))
+        XCTAssertEqual(shared.size.width, shared.size.height, "a centred square")
+        XCTAssertLessThanOrEqual(shared.size.width, 128)
+        // What savePhoto sends must fit its limit of 14,500 characters.
+        let dataURI = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+        XCTAssertLessThanOrEqual(dataURI.count, 14500)
     }
 
     func testRevokingThePhoneSignsOut() async throws {

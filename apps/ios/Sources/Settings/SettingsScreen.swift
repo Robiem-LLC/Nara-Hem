@@ -46,6 +46,10 @@ struct SettingsScreen: View {
                 .buttonStyle(NaraHemOutlineButton())
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
         }
+        // Here, not only in the notice at the top, which is off screen while choosing a photo.
+        if !model.photoMessage.isEmpty {
+            Text(model.photoMessage).font(.footnote).foregroundStyle(subdued)
+        }
     }
 
     /// Sharing toggle and the audience for this phone's location.

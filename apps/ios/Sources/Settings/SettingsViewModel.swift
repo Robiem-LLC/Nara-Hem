@@ -8,6 +8,9 @@ import UIKit
 @Observable
 final class SettingsViewModel {
     var editableUsername = ""
+
+    /// What happened to the last photo taken or chosen, shown under the photo buttons.
+    var photoMessage = ""
     let session: HouseholdSession
     let tracker: LocationTracker
     private let accounts: AccountService
@@ -87,25 +90,28 @@ final class SettingsViewModel {
 
     /// Crops and compresses a photo to a small JPEG and publishes it.
     func saveProfileImage(_ image: UIImage) {
-        let scale = min(1, 96 / max(image.size.width, image.size.height))
-        let size = CGSize(
-            width: max(1, image.size.width * scale),
-            height: max(1, image.size.height * scale))
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        if let jpeg = resized.jpegData(compressionQuality: 0.50) {
-            saveProfile(jpeg: jpeg)
+        guard let jpeg = ProfilePhoto.jpeg(from: image) else {
+            photoMessage = "This photo can't be made small enough to share. Try another one."
+            return
         }
+        saveProfile(jpeg: jpeg)
     }
 
-    /// Publishes a JPEG as the profile photo.
+    /// Publishes a JPEG as the profile photo, and says under the photo buttons how it went.
     func saveProfile(jpeg: Data) {
+        photoMessage = "Saving photo…"
         session.work {
-            guard let account = self.session.account else {
-                throw NaraHemProtocolError.rejected("Sign in first")
+            do {
+                guard let account = self.session.account else {
+                    throw NaraHemProtocolError.rejected("Sign in first")
+                }
+                try await self.household.savePhoto(jpeg: jpeg, name: account.name)
+                self.photoMessage = "Photo saved."
+                await self.session.refreshNow()
+            } catch {
+                self.photoMessage = "Photo not saved: \(error.localizedDescription)"
+                throw error
             }
-            try await self.household.savePhoto(jpeg: jpeg, name: account.name)
-            await self.session.refreshNow()
         }
     }
 
