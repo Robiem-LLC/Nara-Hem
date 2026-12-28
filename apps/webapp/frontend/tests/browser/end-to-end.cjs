@@ -994,19 +994,22 @@ with Session(db) as session:
     await page.getByRole('button', { name: 'Trips', exact: true }).click();
     await page.locator('#trip-status').getByText('1 completed trip ·', { exact: false }).waitFor();
     await page.locator('.timeline-card .trip-map').first().waitFor();
-    assert.equal(
-      await page.locator('.trip-filters').evaluate((e) => getComputedStyle(e).display),
-      'flex',
-      'Trip filters use their stylesheet',
-    );
-    assert.equal(
+    // The trip list can redraw between finding an element and reading its style.
+    for (const [selector, display, message] of [
+      ['.trip-filters', 'flex', 'Trip filters use their stylesheet'],
+      ['.trip-stats', 'grid', 'Trip statistics use the styled layout'],
+    ]) {
       await page
-        .locator('.trip-stats')
-        .first()
-        .evaluate((e) => getComputedStyle(e).display),
-      'grid',
-      'Trip statistics use the styled layout',
-    );
+        .waitForFunction(
+          ([s, d]) => {
+            const e = document.querySelector(s);
+            return Boolean(e) && getComputedStyle(e).display === d;
+          },
+          [selector, display],
+          { timeout: 10000 },
+        )
+        .catch(() => assert.fail(message));
+    }
     await page.getByText('1.00 mi', { exact: true }).waitFor();
     await page.getByText('10 min', { exact: true }).waitFor();
     await page.getByText('Top speed: 45 mph', { exact: true }).waitFor();
