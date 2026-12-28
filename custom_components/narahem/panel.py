@@ -48,8 +48,14 @@ SETTINGS = (
 
 
 def _fingerprint() -> str:
-    """A short hash of the page's script, so browsers fetch it again whenever it changes."""
-    return hashlib.sha256((FOLDER / "narahem-panel.js").read_bytes()).hexdigest()[:12]
+    """A short hash of every file of the page. It's part of the page's address, so browsers
+    fetch the page and all its modules again whenever any of them changes.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(p for p in FOLDER.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(FOLDER).as_posix().encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
 
 
 async def async_register(hass: HomeAssistant) -> None:
@@ -58,18 +64,24 @@ async def async_register(hass: HomeAssistant) -> None:
         return
     hass.data[REGISTERED] = True
     fingerprint = await hass.async_add_executor_job(_fingerprint)
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(STATIC, str(FOLDER), cache_headers=False)]
-    )
+    # The page's modules import each other by relative address, so the fingerprint is a folder
+    # in the address rather than a query, which relative imports would leave behind.
+    static = f"{STATIC}/{fingerprint}"
+    served = hass.data.setdefault(f"{DOMAIN}_static", set())
+    if static not in served:
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(static, str(FOLDER), cache_headers=False)]
+        )
+        served.add(static)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL,
         webcomponent_name="narahem-panel",
         sidebar_title="Nära Hem",
         sidebar_icon="mdi:home-account",
-        module_url=f"{STATIC}/narahem-panel.js?v={fingerprint}",
+        module_url=f"{static}/narahem-panel.js",
         require_admin=True,
-        config={"static": STATIC},
+        config={"static": static},
     )
     for command in (
         households,
