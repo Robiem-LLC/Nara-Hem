@@ -42,243 +42,6 @@ let leaflet = null;
 let googleLoad = null;
 let googleRefused = null;
 
-/** Loads Leaflet once, as the global L, from the integration's own copy. */
-function loadLeaflet(base) {
-  if (!leaflet) {
-    leaflet = new Promise((resolve, reject) => {
-      if (window.L) return resolve(window.L);
-      const script = document.createElement('script');
-      script.src = `${base}/vendor/leaflet/leaflet.js`;
-      script.onload = () => resolve(window.L);
-      script.onerror = reject;
-      document.head.append(script);
-    });
-  }
-  return leaflet;
-}
-
-/**
- * Loads Google Maps once and returns the google.maps namespace. refused is called if Google
- * later turns the key down, for example because this address isn't in its website restrictions.
- */
-function loadGoogle(key, refused) {
-  googleRefused = refused;
-  if (!googleLoad) {
-    googleLoad = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      const url = new URL('https://maps.googleapis.com/maps/api/js');
-      url.search = new URLSearchParams({ key, callback: 'naraHemGoogleReady', v: 'quarterly' });
-      window.naraHemGoogleReady = () => resolve(window.google.maps);
-      window.gm_authFailure = () => googleRefused?.();
-      script.src = url.href;
-      script.async = true;
-      script.onerror = () => {
-        googleLoad = null;
-        script.remove();
-        reject(new Error('Google Maps could not load.'));
-      };
-      document.head.append(script);
-    });
-  }
-  return googleLoad;
-}
-
-/**
- * Lets Google see which address uses the key, so its website restrictions work. Home Assistant
- * sends no referrer; this sends only the address, without the page, and only while the page is
- * open. Returns a function that puts Home Assistant's own setting back.
- */
-export function sendOrigin() {
-  const own = document.querySelector('meta[name="referrer"]')?.content || 'same-origin';
-  const meta = document.createElement('meta');
-  meta.name = 'referrer';
-  meta.content = 'strict-origin-when-cross-origin';
-  document.head.append(meta);
-  return () => {
-    meta.remove();
-    const back = document.createElement('meta');
-    back.name = 'referrer';
-    back.content = own;
-    document.head.append(back);
-    back.remove();
-  };
-}
-
-/** An OpenStreetMap map, drawn with Leaflet, with the few things the page needs. */
-function leafletMap(L, container, center) {
-  const map = L.map(container, { zoomControl: true });
-  // Home Assistant pages send no referrer, which OpenStreetMap's tile servers refuse.
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    referrerPolicy: 'strict-origin-when-cross-origin',
-    attribution:
-      '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
-  }).addTo(map);
-  map.setView(center, 12);
-  return {
-    person(where, html, title) {
-      const icon = L.divIcon({ html, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
-      return L.marker(where, { icon, title }).addTo(map);
-    },
-    circle(where, radius) {
-      return L.circle(where, { radius, weight: 1, fillOpacity: 0.1 }).addTo(map);
-    },
-    line(points, on) {
-      const line = L.polyline(points, {
-        color: on ? ROUTE_COLOR : '#888',
-        weight: on ? 5 : 2,
-        opacity: on ? 0.9 : 0.4,
-      }).addTo(map);
-      if (on) line.bringToFront();
-      return line;
-    },
-    place(where, radius, label, on, color = PLACE_COLOR) {
-      const circle = L.circle(where, {
-        radius,
-        color,
-        weight: on ? 3 : 1,
-        fillOpacity: on ? 0.25 : 0.1,
-      }).addTo(map);
-      if (label) circle.bindTooltip(label);
-      return circle;
-    },
-    marker(where) {
-      return L.circleMarker(where, { radius: 6, color: PLACE_COLOR, fillOpacity: 1 }).addTo(map);
-    },
-    onClick(callback) {
-      map.on('click', (event) => callback([event.latlng.lat, event.latlng.lng]));
-    },
-    fit(points, padding, maxZoom) {
-      map.fitBounds(points, { padding: [padding, padding], maxZoom });
-    },
-    focus(where, zoom) {
-      map.setView(where, zoom);
-    },
-    resize() {
-      map.invalidateSize();
-    },
-    remove() {
-      map.remove();
-    },
-  };
-}
-
-/** A Google map with the same few things as leafletMap. */
-function googleMap(maps, container, center, dark) {
-  const at = (p) => ({ lat: p[0], lng: p[1] });
-  const map = new maps.Map(container, {
-    center: at(center),
-    zoom: 12,
-    maxZoom: 19,
-    gestureHandling: 'greedy',
-    mapTypeControl: false,
-    streetViewControl: false,
-    styles: dark ? GOOGLE_DARK : null,
-    backgroundColor: dark ? '#1f2a36' : undefined,
-  });
-  /** A member's photo on the map; the classic API has no HTML markers. */
-  class Person extends maps.OverlayView {
-    constructor(where, html, title) {
-      super();
-      this.where = new maps.LatLng(where[0], where[1]);
-      this.pin = element(html);
-      this.pin.title = title;
-      this.pin.style.position = 'absolute';
-      this.pin.style.transform = 'translate(-50%, -50%)';
-      this.setMap(map);
-    }
-
-    onAdd() {
-      this.getPanes().overlayMouseTarget.append(this.pin);
-    }
-
-    draw() {
-      const pixel = this.getProjection().fromLatLngToDivPixel(this.where);
-      if (pixel) {
-        this.pin.style.left = `${pixel.x}px`;
-        this.pin.style.top = `${pixel.y}px`;
-      }
-    }
-
-    onRemove() {
-      this.pin.remove();
-    }
-
-    remove() {
-      this.setMap(null);
-    }
-  }
-  const removable = (shape) => ({ remove: () => shape.setMap(null) });
-  return {
-    person(where, html, title) {
-      return new Person(where, html, title);
-    },
-    circle(where, radius) {
-      return removable(
-        new maps.Circle({
-          map,
-          center: at(where),
-          radius,
-          strokeColor: ROUTE_COLOR,
-          strokeWeight: 1,
-          fillColor: ROUTE_COLOR,
-          fillOpacity: 0.1,
-          clickable: false,
-        }),
-      );
-    },
-    line(points, on) {
-      return removable(
-        new maps.Polyline({
-          map,
-          path: points.map(at),
-          strokeColor: on ? ROUTE_COLOR : '#888',
-          strokeWeight: on ? 5 : 2,
-          strokeOpacity: on ? 0.9 : 0.4,
-          zIndex: on ? 2 : 1,
-        }),
-      );
-    },
-    place(where, radius, label, on, color = PLACE_COLOR) {
-      return removable(
-        new maps.Circle({
-          map,
-          center: at(where),
-          radius,
-          strokeColor: color,
-          strokeWeight: on ? 3 : 1,
-          fillColor: color,
-          fillOpacity: on ? 0.25 : 0.1,
-          clickable: false,
-        }),
-      );
-    },
-    marker(where) {
-      return removable(new maps.Marker({ map, position: at(where) }));
-    },
-    onClick(callback) {
-      map.addListener('click', (event) => callback([event.latLng.lat(), event.latLng.lng()]));
-    },
-    fit(points, padding, maxZoom) {
-      const bounds = new maps.LatLngBounds();
-      for (const p of points) bounds.extend(at(p));
-      maps.event.addListenerOnce(map, 'idle', () => {
-        if (map.getZoom() > maxZoom) map.setZoom(maxZoom);
-      });
-      map.fitBounds(bounds, padding);
-    },
-    focus(where, zoom) {
-      map.setCenter(at(where));
-      map.setZoom(zoom);
-    },
-    resize() {},
-    remove() {
-      maps.event.clearInstanceListeners(map);
-      container.replaceChildren();
-    },
-  };
-}
-
 /** The page's map methods, added to the page in narahem-panel.js. */
 export const mapMethods = {
   /** Puts the map in its slot, creating it once, then draws people or the chosen trips. */
@@ -301,6 +64,7 @@ export const mapMethods = {
     else this.drawPeople();
   },
 
+  /** Draws the saved places and, while one is edited or zones are copied, those too. */
   drawPlaces() {
     const points = [];
     for (const p of this.data.places || []) {
@@ -386,6 +150,7 @@ export const mapMethods = {
     this.fitted = false;
   },
 
+  /** Draws everyone with a location, and fits the map to them the first time. */
   drawPeople() {
     const points = [];
     for (const p of this.data.places || []) {
@@ -404,6 +169,7 @@ export const mapMethods = {
     }
   },
 
+  /** Draws the member's trips with the chosen one on top, and zooms to it. */
   drawTrips() {
     let chosen = null;
     if (!this.trips?.length) return;
@@ -419,3 +185,265 @@ export const mapMethods = {
     }
   },
 };
+
+/** Loads Leaflet once, as the global L, from the integration's own copy. */
+function loadLeaflet(base) {
+  if (!leaflet) {
+    leaflet = new Promise((resolve, reject) => {
+      if (window.L) return resolve(window.L);
+      const script = document.createElement('script');
+      script.src = `${base}/vendor/leaflet/leaflet.js`;
+      script.onload = () => resolve(window.L);
+      script.onerror = reject;
+      document.head.append(script);
+    });
+  }
+  return leaflet;
+}
+
+/**
+ * Loads Google Maps once and returns the google.maps namespace. refused is called if Google
+ * later turns the key down, for example because this address isn't in its website restrictions.
+ */
+function loadGoogle(key, refused) {
+  googleRefused = refused;
+  if (!googleLoad) {
+    googleLoad = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const url = new URL('https://maps.googleapis.com/maps/api/js');
+      url.search = new URLSearchParams({ key, callback: 'naraHemGoogleReady', v: 'quarterly' });
+      window.naraHemGoogleReady = () => resolve(window.google.maps);
+      window.gm_authFailure = () => googleRefused?.();
+      script.src = url.href;
+      script.async = true;
+      script.onerror = () => {
+        googleLoad = null;
+        script.remove();
+        reject(new Error('Google Maps could not load.'));
+      };
+      document.head.append(script);
+    });
+  }
+  return googleLoad;
+}
+
+/**
+ * Lets Google see which address uses the key, so its website restrictions work. Home Assistant
+ * sends no referrer; this sends only the address, without the page, and only while the page is
+ * open. Returns a function that puts Home Assistant's own setting back.
+ */
+export function sendOrigin() {
+  const own = document.querySelector('meta[name="referrer"]')?.content || 'same-origin';
+  const meta = document.createElement('meta');
+  meta.name = 'referrer';
+  meta.content = 'strict-origin-when-cross-origin';
+  document.head.append(meta);
+  return () => {
+    meta.remove();
+    const back = document.createElement('meta');
+    back.name = 'referrer';
+    back.content = own;
+    document.head.append(back);
+    back.remove();
+  };
+}
+
+/** An OpenStreetMap map, drawn with Leaflet, with the few things the page needs. */
+function leafletMap(L, container, center) {
+  const map = L.map(container, { zoomControl: true });
+  // Home Assistant pages send no referrer, which OpenStreetMap's tile servers refuse.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    referrerPolicy: 'strict-origin-when-cross-origin',
+    attribution:
+      '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
+  }).addTo(map);
+  map.setView(center, 12);
+  return {
+    /** Puts a member on the map at where, with their photo or initial. */
+    person(where, html, title) {
+      const icon = L.divIcon({ html, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
+      return L.marker(where, { icon, title }).addTo(map);
+    },
+    /** Draws a faint circle of radius metres around where: a location's accuracy. */
+    circle(where, radius) {
+      return L.circle(where, { radius, weight: 1, fillOpacity: 0.1 }).addTo(map);
+    },
+    /** Draws a trip's route: the chosen one bright and on top, the others faint. */
+    line(points, on) {
+      const line = L.polyline(points, {
+        color: on ? ROUTE_COLOR : '#888',
+        weight: on ? 5 : 2,
+        opacity: on ? 0.9 : 0.4,
+      }).addTo(map);
+      if (on) line.bringToFront();
+      return line;
+    },
+    /** Draws a saved place's circle, bolder for the one picked, in color. */
+    place(where, radius, label, on, color = PLACE_COLOR) {
+      const circle = L.circle(where, {
+        radius,
+        color,
+        weight: on ? 3 : 1,
+        fillOpacity: on ? 0.25 : 0.1,
+      }).addTo(map);
+      if (label) circle.bindTooltip(label);
+      return circle;
+    },
+    /** Marks the centre of the place being edited. */
+    marker(where) {
+      return L.circleMarker(where, { radius: 6, color: PLACE_COLOR, fillOpacity: 1 }).addTo(map);
+    },
+    /** Calls callback with [lat, lon] wherever the map is clicked. */
+    onClick(callback) {
+      map.on('click', (event) => callback([event.latlng.lat, event.latlng.lng]));
+    },
+    /** Zooms to show every point, padding pixels in from the edges and no closer than maxZoom. */
+    fit(points, padding, maxZoom) {
+      map.fitBounds(points, { padding: [padding, padding], maxZoom });
+    },
+    /** Centres the map on where at zoom. */
+    focus(where, zoom) {
+      map.setView(where, zoom);
+    },
+    /** Redraws the map after its box changed size. */
+    resize() {
+      map.invalidateSize();
+    },
+    /** Takes the map off the page. */
+    remove() {
+      map.remove();
+    },
+  };
+}
+
+/** A Google map with the same few things as leafletMap. */
+function googleMap(maps, container, center, dark) {
+  const at = (p) => ({ lat: p[0], lng: p[1] });
+  const map = new maps.Map(container, {
+    center: at(center),
+    zoom: 12,
+    maxZoom: 19,
+    gestureHandling: 'greedy',
+    mapTypeControl: false,
+    streetViewControl: false,
+    styles: dark ? GOOGLE_DARK : null,
+    backgroundColor: dark ? '#1f2a36' : undefined,
+  });
+  /** A member's photo on the map; the classic API has no HTML markers. */
+  class Person extends maps.OverlayView {
+    /** Places the member's pin on the map. */
+    constructor(where, html, title) {
+      super();
+      this.where = new maps.LatLng(where[0], where[1]);
+      this.pin = element(html);
+      this.pin.title = title;
+      this.pin.style.position = 'absolute';
+      this.pin.style.transform = 'translate(-50%, -50%)';
+      this.setMap(map);
+    }
+
+    /** Google calls this to add the pin to the map's top layer. */
+    onAdd() {
+      this.getPanes().overlayMouseTarget.append(this.pin);
+    }
+
+    /** Google calls this whenever the map moves, to keep the pin over its place. */
+    draw() {
+      const pixel = this.getProjection().fromLatLngToDivPixel(this.where);
+      if (pixel) {
+        this.pin.style.left = `${pixel.x}px`;
+        this.pin.style.top = `${pixel.y}px`;
+      }
+    }
+
+    /** Google calls this to take the pin off the map. */
+    onRemove() {
+      this.pin.remove();
+    }
+
+    /** Takes the pin off the map, like the other drawings. */
+    remove() {
+      this.setMap(null);
+    }
+  }
+  const removable = (shape) => ({ remove: () => shape.setMap(null) });
+  return {
+    /** Puts a member on the map at where, with their photo or initial. */
+    person(where, html, title) {
+      return new Person(where, html, title);
+    },
+    /** Draws a faint circle of radius metres around where: a location's accuracy. */
+    circle(where, radius) {
+      return removable(
+        new maps.Circle({
+          map,
+          center: at(where),
+          radius,
+          strokeColor: ROUTE_COLOR,
+          strokeWeight: 1,
+          fillColor: ROUTE_COLOR,
+          fillOpacity: 0.1,
+          clickable: false,
+        }),
+      );
+    },
+    /** Draws a trip's route: the chosen one bright and on top, the others faint. */
+    line(points, on) {
+      return removable(
+        new maps.Polyline({
+          map,
+          path: points.map(at),
+          strokeColor: on ? ROUTE_COLOR : '#888',
+          strokeWeight: on ? 5 : 2,
+          strokeOpacity: on ? 0.9 : 0.4,
+          zIndex: on ? 2 : 1,
+        }),
+      );
+    },
+    /** Draws a saved place's circle, bolder for the one picked, in color. */
+    place(where, radius, label, on, color = PLACE_COLOR) {
+      return removable(
+        new maps.Circle({
+          map,
+          center: at(where),
+          radius,
+          strokeColor: color,
+          strokeWeight: on ? 3 : 1,
+          fillColor: color,
+          fillOpacity: on ? 0.25 : 0.1,
+          clickable: false,
+        }),
+      );
+    },
+    /** Marks the centre of the place being edited. */
+    marker(where) {
+      return removable(new maps.Marker({ map, position: at(where) }));
+    },
+    /** Calls callback with [lat, lon] wherever the map is clicked. */
+    onClick(callback) {
+      map.addListener('click', (event) => callback([event.latLng.lat(), event.latLng.lng()]));
+    },
+    /** Zooms to show every point, padding pixels in from the edges and no closer than maxZoom. */
+    fit(points, padding, maxZoom) {
+      const bounds = new maps.LatLngBounds();
+      for (const p of points) bounds.extend(at(p));
+      maps.event.addListenerOnce(map, 'idle', () => {
+        if (map.getZoom() > maxZoom) map.setZoom(maxZoom);
+      });
+      map.fitBounds(bounds, padding);
+    },
+    /** Centres the map on where at zoom. */
+    focus(where, zoom) {
+      map.setCenter(at(where));
+      map.setZoom(zoom);
+    },
+    /** Google redraws by itself when its box changes size. */
+    resize() {},
+    /** Takes the map off the page, with Google's listeners. */
+    remove() {
+      maps.event.clearInstanceListeners(map);
+      container.replaceChildren();
+    },
+  };
+}

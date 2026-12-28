@@ -26,6 +26,7 @@ const REFRESH_MS = 30000;
 const BASE = new URL('.', import.meta.url).href.replace(/\/$/, '');
 
 class NaraHemPanel extends HTMLElement {
+  /** Sets up the page before Home Assistant hands it anything. */
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
@@ -38,21 +39,25 @@ class NaraHemPanel extends HTMLElement {
     this.layers = [];
   }
 
+  /** Home Assistant passes itself here on every change; the first time starts the page. */
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
     if (first) this.start();
   }
 
+  /** Home Assistant says here when the window is narrow, for the one-column layout. */
   set narrow(narrow) {
     this._narrow = narrow;
     this.shadowRoot.host.classList.toggle('narrow', Boolean(narrow));
   }
 
+  /** Home Assistant passes the panel's settings here: the folder the page is served from. */
   set panel(panel) {
     this.base = panel?.config?.static || BASE;
   }
 
+  /** Starts refreshing every 30 seconds while the page is open. */
   connectedCallback() {
     // The member list and a place being edited aren't redrawn on their own, so nothing
     // half-typed is lost.
@@ -65,6 +70,7 @@ class NaraHemPanel extends HTMLElement {
     }
   }
 
+  /** Stops refreshing, and puts Home Assistant's referrer setting back, when the page closes. */
   disconnectedCallback() {
     clearInterval(this.timer);
     this.restoreReferrer?.();
@@ -76,6 +82,7 @@ class NaraHemPanel extends HTMLElement {
     return this._hass?.config?.unit_system?.length === 'mi';
   }
 
+  /** Returns metres as miles or kilometres, as Home Assistant is set up. */
   distance(meters) {
     if (meters == null) return '';
     return this.imperial
@@ -83,6 +90,7 @@ class NaraHemPanel extends HTMLElement {
       : `${(meters / 1000).toFixed(1)} km`;
   }
 
+  /** Returns metres per second as mph or km/h, as Home Assistant is set up. */
   speed(mps) {
     if (mps == null) return '';
     return this.imperial ? `${Math.round(mps * 2.23694)} mph` : `${Math.round(mps * 3.6)} km/h`;
@@ -93,6 +101,7 @@ class NaraHemPanel extends HTMLElement {
     return this._hass.callWS({ type, entry_id: this.entry, ...extra });
   }
 
+  /** Draws the page's frame, wires up its events and loads the first household. */
   async start() {
     this.base = this.base || BASE;
     this.shadowRoot.innerHTML =
@@ -120,10 +129,12 @@ class NaraHemPanel extends HTMLElement {
     await this.refresh();
   }
 
+  /** Returns the element the page draws into. */
   get root() {
     return this.shadowRoot.getElementById('root');
   }
 
+  /** Fetches the household again, and the map choice once, then redraws unless draw is false. */
   async refresh(draw = true) {
     if (!this.entry) return;
     try {
@@ -136,10 +147,12 @@ class NaraHemPanel extends HTMLElement {
     if (draw) this.render();
   }
 
+  /** Returns a member by ID from the household's last answer. */
   member(id) {
     return this.data?.members.find((m) => m.id === id);
   }
 
+  /** Returns the address of a member's photo, through their Home Assistant image entity. */
   photo(member) {
     const id = member.entities?.photo;
     return id ? this._hass.states[id]?.attributes?.entity_picture : null;
@@ -152,6 +165,7 @@ class NaraHemPanel extends HTMLElement {
     return `<div class="${cls}">${esc(member.name[0] || '?')}${face}</div>`;
   }
 
+  /** Draws the header, tabs, any message and the current tab, then its map if it has one. */
   render() {
     if (!this.data) return;
     const picker =
@@ -189,6 +203,7 @@ class NaraHemPanel extends HTMLElement {
       : '';
   }
 
+  /** Returns the current tab's contents. */
   content() {
     if (this.view.tab === 'trips') return this.tripsView();
     if (this.view.tab === 'members') return this.membersView();
@@ -204,6 +219,7 @@ class NaraHemPanel extends HTMLElement {
     );
   }
 
+  /** Returns one member's card on the Map tab: place, check-in, battery, driving and Ring. */
   personCard(m) {
     const where = !m.sharing
       ? 'Not sharing location'
@@ -226,6 +242,7 @@ class NaraHemPanel extends HTMLElement {
     );
   }
 
+  /** Runs a change, shows its result or what went wrong, then fetches the household again. */
   async act(work, done) {
     this.message = 'Working…';
     this.render();
@@ -239,6 +256,7 @@ class NaraHemPanel extends HTMLElement {
     await this.refresh();
   }
 
+  /** Handles a click anywhere on the page: tabs, ringing, trips, members and each tab's buttons. */
   click(event) {
     if (this.placeClick(event) || this.settingClick(event)) return;
     const target = event.target.closest(
@@ -289,6 +307,7 @@ class NaraHemPanel extends HTMLElement {
     }
   }
 
+  /** Handles changes to the dropdowns and boxes. */
   change(event) {
     if ('everyone' in event.target.dataset) {
       const everyone = event.target.checked;
@@ -338,6 +357,7 @@ class NaraHemPanel extends HTMLElement {
     }
   }
 
+  /** Handles the page's forms: settings, places and invitations. */
   submit(event) {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.target));

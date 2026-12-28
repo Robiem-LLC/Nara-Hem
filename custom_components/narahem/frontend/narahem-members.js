@@ -5,6 +5,7 @@ import { ago, esc } from './narahem-util.js';
 
 /** The page's members methods, added to the page in narahem-panel.js. */
 export const membersMethods = {
+  /** Returns the Members tab: everyone in the household, with invite, resend, remove and show. */
   membersView() {
     if (!this.data.manage) {
       return (
@@ -28,6 +29,7 @@ export const membersMethods = {
     );
   },
 
+  /** Returns one member's card: their status, phones and what can be done. */
   accountCard(a) {
     const name = a.name || a.email || a.phone || 'Member';
     const contact = [a.email, a.phone].filter(Boolean).join(' · ');
@@ -61,6 +63,7 @@ export const membersMethods = {
     );
   },
 
+  /** Fetches everyone in the household, then redraws. */
   async loadAccounts() {
     try {
       const result = await this.ws('narahem/accounts');

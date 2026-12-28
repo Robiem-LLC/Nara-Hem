@@ -4,6 +4,7 @@ import { ago, esc } from './narahem-util.js';
 
 /** The page's settings methods, added to the page in narahem-panel.js. */
 export const settingsMethods = {
+  /** Returns the Settings tab, or how to allow it. */
   settingsView() {
     if (!this.data.manage) {
       return (
@@ -25,6 +26,7 @@ export const settingsMethods = {
     );
   },
 
+  /** Returns the email card: how email stands and the mail server form. */
   mailCard(mail) {
     let status = '<span class="bad">Not set up. Invitations and codes can\'t be emailed.</span>';
     if (mail.configured) {
@@ -63,6 +65,7 @@ export const settingsMethods = {
     );
   },
 
+  /** Returns the text messages card: the Textbelt key, its credit and a test text. */
   textCard(t) {
     let status = 'Off. Invitations by phone number need text messages.';
     if (t.enabled) {
@@ -97,6 +100,7 @@ export const settingsMethods = {
     );
   },
 
+  /** Returns the storage card: the space used and how long history is kept. */
   storageCard(st) {
     const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
     const days = Array.from({ length: 14 }, (_, i) => i + 1)
@@ -117,6 +121,7 @@ export const settingsMethods = {
     );
   },
 
+  /** Returns the push notifications card: the relays, how many phones get them, and a test. */
   pushCard(push) {
     const relays = push.relays
       .map(
@@ -142,6 +147,7 @@ export const settingsMethods = {
     );
   },
 
+  /** Fetches the settings, then redraws. */
   async loadSettings() {
     try {
       this.settings = await this.ws('narahem/settings');

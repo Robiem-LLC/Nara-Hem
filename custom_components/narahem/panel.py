@@ -170,6 +170,7 @@ async def household(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
     """Returns the household as last fetched: members with their entities, places and alerts."""
 
     async def work(coordinator):
+        """Returns the household as last fetched, with each member's entities."""
         data = coordinator.data
         house = data["household"]["id"]
         return {
@@ -231,6 +232,7 @@ def _then_refresh(call):
     """
 
     async def work(coordinator):
+        """Runs the change, then refreshes the household straight away."""
         result = await call(coordinator)
         # Not the debounced refresh, which can wait 10 seconds: the page reads it right after.
         await coordinator.async_refresh()
@@ -314,6 +316,7 @@ async def ring(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Rings a member's phone."""
 
     async def work(coordinator):
+        """Asks the server to ring the member's phone."""
         await coordinator.api.ring(msg["member_id"])
         return {"ringing": True}
 
@@ -335,6 +338,7 @@ async def save_place(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
     place = {key: msg[key] for key in ("name", "lat", "lon", "radius")}
 
     async def work(coordinator):
+        """Changes the place when it has an ID, otherwise adds it."""
         if "place_id" in msg:
             return await coordinator.api.change_place(msg["place_id"], place)
         return await coordinator.api.add_place(place)

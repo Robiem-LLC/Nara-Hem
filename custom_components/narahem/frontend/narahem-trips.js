@@ -10,6 +10,7 @@ const RANGES = [
 
 /** The page's trips methods, added to the page in narahem-panel.js. */
 export const tripsMethods = {
+  /** Returns the Trips tab: a member and range to pick, and their trips. */
   tripsView() {
     const members = this.data.members;
     if (!members.length) return '<div class="empty">No one to show trips for yet.</div>';
@@ -42,6 +43,7 @@ export const tripsMethods = {
     );
   },
 
+  /** Returns one trip's card: from and to, when, how long, how far and how fast. */
   tripCard(t) {
     const start = new Date(t.started_at);
     const minutes = Math.max(1, Math.round((t.ended_at - t.started_at) / 60000));
@@ -58,6 +60,7 @@ export const tripsMethods = {
     );
   },
 
+  /** Fetches the chosen member's trips in the range, then redraws. */
   async loadTrips() {
     this.trips = null;
     try {

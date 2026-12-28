@@ -10,6 +10,7 @@ export const placesMethods = {
     return this.imperial ? `${Math.round(meters * 3.28084)} ft` : `${Math.round(meters)} m`;
   },
 
+  /** Returns the Places tab: the saved places, and the form or copy list when one is open. */
   placesView() {
     const manage = this.data.manage;
     const places = [...(this.data.places || [])].sort((a, b) => a.name.localeCompare(b.name));
@@ -76,6 +77,7 @@ export const placesMethods = {
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 
+  /** Returns the list of zones or places to copy, each with a box. */
   copyForm() {
     const { direction, items, picked } = this.copy;
     const from = direction === 'from';
@@ -146,6 +148,7 @@ export const placesMethods = {
     await this.refresh();
   },
 
+  /** Returns the form for adding or editing a place. */
   placeForm() {
     const d = this.draft;
     const unit = this.imperial ? 'feet' : 'metres';
@@ -180,6 +183,7 @@ export const placesMethods = {
     this.drawMap();
   },
 
+  /** Saves the place being edited, then fetches the household again. */
   savePlace() {
     const d = this.draft;
     if (d.lat == null) {
@@ -238,6 +242,7 @@ export const placesMethods = {
     this.draftMoved();
   },
 
+  /** Handles the Places tab's buttons. Returns true if the click was one of them. */
   placeClick(event) {
     const target = event.target.closest(
       '[data-add-place],[data-edit-place],[data-delete-place],[data-cancel-place],' +
