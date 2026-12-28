@@ -52,9 +52,7 @@ class NaraHemMemberEntity(CoordinatorEntity[NaraHemCoordinator]):
 
 
 def add_member_entities(entry, coordinator: NaraHemCoordinator, add_entities, build) -> None:
-    """Adds build(member_id)'s entities for every member, now and whenever the admin lets the
-    key see someone new.
-    """
+    """Adds build(member_id)'s entities for every member, now and as more are shared."""
     added: set[str] = set()
 
     def add_new() -> None:

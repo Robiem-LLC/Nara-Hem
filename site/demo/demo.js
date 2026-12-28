@@ -487,7 +487,6 @@
       'An optional skill that answers where household members are and rings their phones, ' +
         'from your own server.',
     ],
-    // The Support screen says it all itself.
     support: null,
     homeassistant: [
       'Home Assistant integration',
@@ -527,12 +526,10 @@
     siteHeader();
     for (const button of app.querySelectorAll('#app-nav button, .site-actions [id^="open-"]')) {
       const active = NAV[button.id] === screen;
-      // Only the app's own tabs turn gold; the header's buttons stay plain beside Install.
       if (!button.closest('.site-actions')) button.classList.toggle('secondary', !active);
       if (active) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
-    // The Apps menu is marked while one of its screens is open.
     if (['ios', 'android', 'alexa'].includes(screen)) {
       app.querySelector('#site-apps')?.setAttribute('aria-current', 'page');
     }
@@ -559,10 +556,7 @@
     window.scrollTo(0, 0);
   }
 
-  /**
-   * Puts the site's own buttons where Sign out is: an Apps menu with the phone apps and Alexa,
-   * Home Assistant, GitHub and Install.
-   */
+  /** Puts the Apps menu, Home Assistant, GitHub and Install where Sign out is. */
   function siteHeader() {
     // The site says what Nära Hem is; the app's own tagline stays in the app.
     app
@@ -594,7 +588,6 @@
             '</div>',
         ),
       );
-    // Support sits at the right end of the app's own tabs, on the line with Household map.
     app
       .querySelector('#app-nav')
       ?.insertAdjacentHTML(
@@ -612,10 +605,7 @@
     toggle.setAttribute('aria-expanded', String(open));
   }
 
-  /**
-   * The site's footer, in place of the app's, with the store, Alexa and Home Assistant badges on
-   * the right.
-   */
+  /** Returns the site's footer, in place of the app's. */
   function siteFooter() {
     const links = [
       ['Install', SITE.install || 'setup.html'],
@@ -627,7 +617,6 @@
       .filter(([, href]) => href)
       .map(([label, href]) => `<a href="${escape(href)}">${label}</a>`)
       .join(' · ');
-    // The stores' badges, then a small Home Assistant link (its full badge is on its own tab).
     const integration = SITE.home_assistant?.integration;
     const badges =
       Object.keys(BADGES).map(storeBadge).join('') +
@@ -1193,7 +1182,6 @@
     tell('trip', { member: trip.member, title });
   }
 
-  // Clicking anywhere else, or Escape, closes the Apps menu.
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.site-menu')) appsMenu(false);
   });

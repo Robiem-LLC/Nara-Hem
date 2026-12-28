@@ -37,9 +37,7 @@ def install(app, *, admin, database):
     """
 
     def revoke_account(db, account_id, actor):
-        """Revokes an account and permanently revokes all its devices, then commits. Shared by
-        the admin's member list and Home Assistant.
-        """
+        """Revokes an account and all its devices, then commits."""
         db.execute(select(ServiceState).where(ServiceState.id == 1).with_for_update()).scalar_one()
         account = db.get(Account, account_id)
         if not account:
@@ -57,7 +55,6 @@ def install(app, *, admin, database):
         db.commit()
         return {"revoked": True}
 
-    # Home Assistant revokes through the same code (home_assistant.py).
     app.state.revoke_account = revoke_account
 
     @app.post("/api/accounts/{account_id}/revoke")

@@ -1,10 +1,4 @@
-"""Starts the Nära Hem server inside Home Assistant's add-on container.
-
-Reads the options set on the add-on's Configuration tab from /data/options.json, keeps the
-household's database and keys in /data (which Home Assistant backs up with the add-on), tells
-Home Assistant where the server is so the integration only needs a key, then hands over to the
-server image's own entrypoint, which drops root.
-"""
+"""Starts the Nära Hem server inside Home Assistant's add-on container."""
 
 import json
 import os
@@ -18,9 +12,7 @@ PORT = 8080
 
 
 def announce(host):
-    """Tells Home Assistant the server's address on this machine. Failing only logs: the
-    integration can still be added by hand.
-    """
+    """Tells Home Assistant the server's address on this machine."""
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
         return

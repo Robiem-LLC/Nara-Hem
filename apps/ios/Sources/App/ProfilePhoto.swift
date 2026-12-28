@@ -1,9 +1,6 @@
 import UIKit
 
-/// Decodes profile photo data URIs into images and caches the results, and makes photos small
-/// enough to share: a centred square JPEG of at most `maxBytes`, as the Android app does. A
-/// detailed camera photo needs a smaller size or a lower quality than a simple one, so sizes and
-/// qualities are tried in turn.
+/// Decodes profile photos into cached images, and makes them small enough to share.
 enum ProfilePhoto {
     private static let prefix = "data:image/jpeg;base64,"
     private static let cache = NSCache<NSString, UIImage>()
@@ -33,7 +30,6 @@ enum ProfilePhoto {
         format.opaque = true
         for side in [128.0, 112.0, 96.0, 80.0] {
             let scale = side / square
-            // Draws the whole photo scaled so its centre square fills the frame.
             let frame = CGRect(
                 x: (side - size.width * scale) / 2, y: (side - size.height * scale) / 2,
                 width: size.width * scale, height: size.height * scale)

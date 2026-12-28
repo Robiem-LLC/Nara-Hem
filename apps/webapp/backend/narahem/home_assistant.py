@@ -1,22 +1,4 @@
-"""Home Assistant: the household's members as Home Assistant entities.
-
-The admin makes an access key in Admin settings and picks the members Home Assistant may see.
-The Nära Hem integration for Home Assistant (custom_components/narahem at the top of the
-repository) signs in with that key and asks /api/home-assistant/v1/household every 30 seconds.
-It gets what the admin's browser sees of those members: where their phone is, the saved place
-they're at, whether they're driving, their last trip, their battery and the household alerts
-about them. It can also ring their phones, list their trips with routes and, if the admin ticks
-"manage" on the key, invite, re-invite and revoke members and change who it sees, using the same
-code as Admin settings. Revoking someone stops their phones at once; tidying the encryption list
-afterwards still needs an admin's browser, since the server can't sign it.
-
-Only a digest of each key is stored. Revoking a key, or the admin who made it no longer being
-an active admin, ends it at once.
-
-The Home Assistant add-on runs this server on the same machine as Home Assistant, which then
-reaches it by the add-on's own host name rather than the public address. NARAHEM_INTERNAL_HOSTS
-lists such names; they're accepted for /api/home-assistant/v1/ only.
-"""
+"""The server's API for the Nära Hem integration in Home Assistant."""
 
 import base64
 import binascii
@@ -59,20 +41,15 @@ from narahem.schemas import (
 from narahem.trip_processing import meters
 
 PREFIX = "nhha_"
-# Off unless the stack turns it on (the Home Assistant add-on does): without it there's no
-# Home Assistant card in Admin settings and none of these routes exist.
 ENVIRONMENT = "NARAHEM_ALLOW_HOME_ASSISTANT"
 INTERNAL_HOSTS = "NARAHEM_INTERNAL_HOSTS"
 API = "/api/home-assistant/v1/"
-# A phone counts as driving while its latest fix is part of a trip and no older than this.
 DRIVING_SECONDS = 600
 PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
-# Trips Home Assistant may ask for at once, and the most points sent for each route.
 # The enrollment service's device, which signs the places Home Assistant saves.
 SERVICE_DEVICE = "0" * 32
 
-# The Admin settings Home Assistant may change, by the name it uses: the web app's own route for
-# each, so the checks are the same. The admin password and push setup stay in the web app.
+# The Admin settings Home Assistant may change, through the web app's own routes and checks.
 SETTINGS = {
     "mail": ("PUT", "/api/mail"),
     "mail_test": ("POST", "/api/mail/test"),
@@ -94,11 +71,7 @@ def internal_hosts():
 
 
 def enabled():
-    """Returns True if the server was started with Home Assistant allowed, or runs as the
-    Home Assistant add-on. The add-on's start script sets NARAHEM_INTERNAL_HOSTS, which only
-    Home Assistant uses; Home Assistant can pair a new server image with an older start script,
-    from before this setting, until it next reads the repository.
-    """
+    """Returns True if Home Assistant is allowed, or the server runs as its add-on."""
     allowed = os.environ.get(ENVIRONMENT, "").strip().lower() in ("1", "true", "yes")
     return allowed or bool(internal_hosts())
 
@@ -140,9 +113,7 @@ def install(
     trip_endpoint_labels,
     trip_processor,
 ):
-    """Registers the Home Assistant routes: key management for the admin, and the API the
-    integration uses.
-    """
+    """Registers the Home Assistant routes."""
 
     def household(db):
         """Returns every active member with a name, as {account_id: name}."""
@@ -221,9 +192,7 @@ def install(
         auth=Depends(admin),
         db: Session = Depends(database),
     ):
-        """Changes the members a key may see and whether it may manage members. Home Assistant
-        notices within 30 seconds.
-        """
+        """Changes the members a key may see and whether it may manage them."""
         key = db.get(HomeAssistantKey, key_id)
         if not key:
             raise HTTPException(404, "That Home Assistant key no longer exists")
@@ -246,9 +215,7 @@ def install(
         return status(db)
 
     def key_for(request: Request, db: Session = Depends(database)):
-        """Returns the key in the Authorization header, raising a 401 unless it is current and
-        its admin still is one.
-        """
+        """Returns the request's key, raising a 401 unless it and its admin are still valid."""
         header = request.headers.get("authorization", "")
         if not header.startswith("Bearer " + PREFIX) or len(header) > 200:
             raise HTTPException(401, "Home Assistant key required")
@@ -271,9 +238,7 @@ def install(
         return {m: names[m] for m in json.loads(key.members) if m in names}
 
     def location(db, account_id):
-        """Returns a member's phone and its latest shared location, decrypted: (None, None) when
-        there is none, and (phone, None) when the phone isn't sharing.
-        """
+        """Returns (phone, latest shared location) for a member; either may be None."""
         state = db.get(LatestState, ("location", account_id))
         record = db.get(EncryptedRecord, state.record_id) if state else None
         sender = db.get(ClientDevice, record.device_id) if record else None
@@ -287,9 +252,7 @@ def install(
             return sender, None
 
     def trips(db, account_id, since=0, limit=1, routes=False):
-        """Returns a member's finished trips that ended after since (milliseconds), newest first,
-        with where they started and ended and, if asked, each route (thinned out).
-        """
+        """Returns a member's finished trips that ended after since (ms), newest first."""
         rows = list(
             db.scalars(
                 select(IndexedTrip)
@@ -401,9 +364,7 @@ def install(
 
     @app.get(API + "household")
     def home_assistant_household(key=Depends(key_for), db: Session = Depends(database)):
-        """Returns the household, its saved places, the members this key may see and their
-        recent alerts.
-        """
+        """Returns the household, its places, the members this key sees and their alerts."""
         names, now = visible(db, key), time.time()
         places = server_places(db)
         return {
@@ -420,9 +381,7 @@ def install(
 
     @app.get(API + "maps")
     def home_assistant_maps(key=Depends(key_for)):
-        """Returns the map the web app uses, so Home Assistant's page shows the same one: Google
-        Maps with the server's browser key, or OpenStreetMap without one.
-        """
+        """Returns the map the web app uses: Google Maps with its key, or OpenStreetMap."""
         return {"provider": "google" if maps_key else "openstreetmap", "api_key": maps_key}
 
     @app.get(API + "members/{account_id}/photo")
@@ -480,9 +439,7 @@ def install(
         key=Depends(key_for),
         db: Session = Depends(database),
     ):
-        """Returns a member's trips of the last days (up to the server's retention), newest
-        first, with their routes.
-        """
+        """Returns a member's recent trips with their routes, newest first."""
         if account_id not in visible(db, key):
             raise HTTPException(404, "No such member")
         retention = db.get(ServiceState, 1).retention_days
@@ -504,10 +461,7 @@ def install(
         return key
 
     def save_place(db, key, place_id, data, operation="upsert"):
-        """Saves a place as a record signed by the server's enrollment service, encrypted for
-        every device like the web app's, and checked by the same code as theirs. Phones and the
-        web app read places from the server's copy, so they show it like any other.
-        """
+        """Saves a place as a record signed by the server's enrollment service."""
         service = db.get(ClientDevice, SERVICE_DEVICE)
         if service is None or service.status != "approved":
             raise HTTPException(
@@ -657,10 +611,7 @@ def install(
 
     @app.get(API + "accounts")
     def home_assistant_accounts(key=Depends(manager), db: Session = Depends(database)):
-        """Returns everyone in the household for Home Assistant's member list: invited, active
-        and revoked, with their phones and whether this key shows them.
-        """
-        # Invited people are on the list before they join; everyone covers them too.
+        """Returns everyone in the household, with their phones and whether the key shows them."""
         shown = set(json.loads(key.members))
         found = []
         for account in db.scalars(select(Account).order_by(Account.role, Account.username)):
@@ -710,9 +661,7 @@ def install(
         key=Depends(manager),
         db: Session = Depends(database),
     ):
-        """Invites someone by email or phone number, as Admin settings does, and shows them in
-        Home Assistant once they've joined.
-        """
+        """Invites someone by email or phone number, as Admin settings does."""
         result = app.state.invite_contact(db, request, body.contact)
         key.members = json.dumps(sorted({*json.loads(key.members), result["account_id"]}))
         audit(db, "home_assistant.invited", key.account_id, result["account_id"])

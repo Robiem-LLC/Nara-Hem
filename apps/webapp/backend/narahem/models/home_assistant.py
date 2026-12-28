@@ -7,12 +7,7 @@ from .base import Base
 
 
 class HomeAssistantKey(Base):
-    """An access key the admin made for Home Assistant. Only its digest is stored; the key is
-    shown once. It reads the members listed here (or, with everyone, every member, including
-    people who join later), as the admin who made it would see them, and can ring their
-    phones. With manage, it can also invite, re-invite and revoke members and change who it
-    sees. Revoking it, or the admin losing their role, ends it.
-    """
+    """An access key for Home Assistant; only its digest is stored."""
 
     __tablename__ = "home_assistant_keys"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)

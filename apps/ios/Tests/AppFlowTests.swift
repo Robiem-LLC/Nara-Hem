@@ -155,7 +155,6 @@ final class AppFlowTests: XCTestCase {
     }
 
     func testADetailedCameraPhotoIsMadeSmallEnoughToShare() throws {
-        // A 12-megapixel-sized photo full of fine detail, like a camera shot.
         var generator = SystemRandomNumberGenerator()
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -181,7 +180,6 @@ final class AppFlowTests: XCTestCase {
         let shared = try XCTUnwrap(UIImage(data: jpeg))
         XCTAssertEqual(shared.size.width, shared.size.height, "a centred square")
         XCTAssertLessThanOrEqual(shared.size.width, 128)
-        // What savePhoto sends must fit its limit of 14,500 characters.
         let dataURI = "data:image/jpeg;base64," + jpeg.base64EncodedString()
         XCTAssertLessThanOrEqual(dataURI.count, 14500)
     }

@@ -49,12 +49,10 @@ main {
 .site-actions button {
   margin: 0;
 }
-/* The open screen's header button: an outline, not the gold kept for Install. */
 .site-actions [aria-current='page'] {
   outline: 2px solid #ffffff66;
   outline-offset: 2px;
 }
-/* The Apps menu in the header: the phone apps and Alexa. */
 .site-menu {
   position: relative;
 }
@@ -295,7 +293,6 @@ main {
   margin-top: 16px;
 }
 
-/* The footer's quiet Home Assistant link. */
 .site-ha-link {
   display: inline-flex;
   align-items: center;
@@ -311,7 +308,6 @@ main {
   text-decoration: underline;
 }
 
-/* The Home Assistant tab's experimental tag. */
 .site-experimental {
   display: inline-block;
   margin-left: 8px;
@@ -324,12 +320,10 @@ main {
   vertical-align: middle;
 }
 
-/* The Support tab, flush right on the row of the app's tabs. */
 .site-support-tab {
   margin-left: auto;
 }
 
-/* The Support screen: two ways to help side by side, then other ways and kind words. */
 .site-support-lead {
   max-width: 62ch;
   line-height: 1.6;

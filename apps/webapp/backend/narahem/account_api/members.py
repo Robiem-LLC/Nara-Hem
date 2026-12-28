@@ -94,9 +94,7 @@ def install(
         }
 
     def invite_contact(db, request, contact_value, phone_value=None):
-        """Invites someone by email, phone number or both, and returns what was sent. Shared by
-        the admin's invite form and Home Assistant.
-        """
+        """Invites someone by email, phone number or both, and returns what was sent."""
         rate(request, "invite", 20)
         kind, value = contact(contact_value)
         email = value if kind == "email" else None
@@ -150,7 +148,6 @@ def install(
         problems = result.pop("failed", {}).get(account.id, {})
         return {"channels": sent_to, **result, "problems": problems}
 
-    # Home Assistant invites through the same code (home_assistant.py).
     app.state.invite_contact, app.state.resend_invitation = invite_contact, resend_to
 
     @app.post("/api/invitations", status_code=201)

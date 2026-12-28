@@ -255,9 +255,7 @@ def install(
         return accept(db, device, body, request.headers.get("x-places-state", ""))
 
     def accept(db, device, body, places_state):
-        """Checks a signed record from the device and stores it. The server's own place records
-        for Home Assistant (home_assistant.py) come through here too, with the same checks.
-        """
+        """Checks a signed record from the device and stores it."""
         # Lock the household row so a roster change can't race this upload.
         state = db.execute(
             select(ServiceState).where(ServiceState.id == 1).with_for_update()
@@ -428,8 +426,6 @@ def install(
         db: Session = Depends(database),
     ):
         """Returns a member's trips from the trip index, without scanning GPS history."""
-        # The apps ask for up to 14 days back and 5 minutes ahead, for a phone whose clock runs
-        # fast; the range allows a little more than that.
         if (
             not re.fullmatch(r"[a-f0-9]{32}", account_id)
             or end < start

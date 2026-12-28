@@ -626,10 +626,7 @@ function memberChoices(members, chosen, prefix) {
   });
 }
 
-/**
- * Returns an "Everyone" box for a Home Assistant key: ticked, it shows every member, including
- * people who join later, and hides the boxes for single members inside the element.
- */
+/** Returns the "Everyone" box for a Home Assistant key. */
 function everyoneChoice(element, checked, prefix) {
   const label = document.createElement('label');
   const box = document.createElement('input');
@@ -638,7 +635,6 @@ function everyoneChoice(element, checked, prefix) {
   box.id = `${prefix}-everyone`;
   box.checked = checked;
   label.className = 'trip-preview-toggle';
-  // A line of its own, above the single members.
   label.style.flexBasis = '100%';
   label.append(box, ' Everyone, including people who join later');
   const update = () => {

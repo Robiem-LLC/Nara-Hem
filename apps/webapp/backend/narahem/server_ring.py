@@ -1,8 +1,4 @@
-"""Ringing a member's phone on behalf of the server, for Alexa and Home Assistant.
-
-The command is signed with the server's enrollment key, which the phones already accept from
-the admin, and stored like a ring from the admin's own phone.
-"""
+"""Rings a member's phone on behalf of the server, for Alexa and Home Assistant."""
 
 import base64
 import json
@@ -35,9 +31,7 @@ def phone(db, account_id):
 
 
 def check(db, account_id):
-    """Returns (phone, problem). problem is "no_phone", "turned_off" or "not_set_up" when the
-    phone can't be rung, otherwise None.
-    """
+    """Returns (phone, problem), where problem is None if the phone can be rung."""
     target = phone(db, account_id)
     if not target:
         return None, "no_phone"
@@ -51,9 +45,7 @@ def check(db, account_id):
 
 
 def ring(app, db, account_id, actor, store_command, background_tasks):
-    """Rings a member's phone for 2 minutes at most. actor is the account that asked. Returns
-    None once the ring is sent, otherwise the problem check() found.
-    """
+    """Rings a member's phone for 2 minutes at most; returns check()'s problem, or None."""
     target, problem = check(db, account_id)
     if problem:
         return problem

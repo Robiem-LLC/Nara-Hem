@@ -23,9 +23,7 @@ class HomeAssistantKeyChange(HomeAssistantMembersInput):
 
 
 class HomeAssistantKeyInput(HomeAssistantKeyChange):
-    """A new key: a name to recognise it by, the members it may see and whether it may manage
-    members.
-    """
+    """A new key: its name, the members it may see and whether it may manage them."""
 
     name: str = Field(default="Home Assistant", min_length=1, max_length=64)
 

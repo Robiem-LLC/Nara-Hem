@@ -1,5 +1,4 @@
-// The Members tab: everyone in the household, inviting, re-inviting and removing them, and
-// who Home Assistant shows.
+// The Members tab.
 
 import { ago, esc } from './narahem-util.js';
 

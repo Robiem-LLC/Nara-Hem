@@ -635,7 +635,6 @@ class RelayTests(unittest.TestCase):
                 self.app.state.maintenance()
         url = f"/api/trips?account_id={a['account_id']}&start={now - 100 * 60000}&end={now}"
         listed = {t["id"]: t for t in self.call(b, "GET", url).json()["trips"]}
-        # "Past two weeks" in the apps: 14 days back and 5 minutes ahead for the phone's clock.
         two_weeks = 14 * 86400000
         url = f"/api/trips?account_id={a['account_id']}&start={now - two_weeks}&end={now + 300000}"
         self.assertEqual(len(self.call(b, "GET", url).json()["trips"]), len(listed))

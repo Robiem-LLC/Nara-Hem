@@ -218,10 +218,7 @@ async function tour() {
   );
 }
 
-/**
- * Films Nära Hem's page in Home Assistant, in Home Assistant's dark theme: everyone on the map,
- * one person, a trip, the places and the members. The site shows it on its Home Assistant tab.
- */
+/** Films Nära Hem's page in Home Assistant, in its dark theme. */
 async function homeassistant() {
   const { context, page, tiles } = await open(true, { colorScheme: 'dark' });
   const start = Date.now();

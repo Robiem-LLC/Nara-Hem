@@ -264,7 +264,6 @@ async def test_drives_dont_crowd_the_logbook_and_battery_details_are_kept(
     assert last_seen.endswith(":00+00:00"), "to the minute, not every check-in"
     assert hass.states.get("sensor.maya_still_since").state != "unknown"
 
-    # Driving, with a location that left out the battery details.
     maya["driving"] = True
     del maya["location"]["battery"], maya["location"]["charging"]
     await refresh(hass, aioclient_mock, household)
@@ -272,7 +271,6 @@ async def test_drives_dont_crowd_the_logbook_and_battery_details_are_kept(
     assert hass.states.get("sensor.maya_battery").state == "81"
     assert hass.states.get("binary_sensor.maya_charging").state == "on"
 
-    # Not sharing at all: nothing is kept.
     maya["location"] = None
     await refresh(hass, aioclient_mock, household)
     assert hass.states.get("sensor.maya_battery").state == "unknown"

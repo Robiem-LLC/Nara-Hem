@@ -1,10 +1,4 @@
-"""Nära Hem: a self-hosted household's members in Home Assistant.
-
-Each member the household's admin shares with Home Assistant becomes a device with a tracker
-on the map, the saved place they're at, their battery, whether they're driving, their last
-trip, their alerts and a button that rings their phone. A Nära Hem page in the sidebar shows
-the household like Nära Hem's web app (panel.py). See docs/home-assistant.md.
-"""
+"""Nära Hem: a self-hosted household's members in Home Assistant."""
 
 from __future__ import annotations
 

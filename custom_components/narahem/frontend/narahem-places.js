@@ -1,5 +1,4 @@
-// The Places tab: saved places, adding and editing them, and copying to and from Home
-// Assistant's zones.
+// The Places tab, and copying places to and from Home Assistant's zones.
 
 import { esc } from './narahem-util.js';
 
@@ -62,10 +61,7 @@ export const placesMethods = {
       }));
   },
 
-  /**
-   * What can be copied: zones without a place of the same name, or places without a zone of
-   * the same name. A name match counts as already copied.
-   */
+  /** Returns the zones or places with no namesake on the other side, to copy. */
   copyChoices(direction) {
     const key = (name) => name.trim().toLowerCase();
     const zones = this.zones();

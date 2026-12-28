@@ -1,10 +1,4 @@
-"""The Nära Hem page in Home Assistant's sidebar, and the websocket commands it uses.
-
-The page (frontend/narahem-panel.js) shows the household like Nära Hem's web app: everyone on a
-map, their trips with routes, and the member list, where a key allowed to manage members can
-invite, re-invite and revoke them. Only Home Assistant administrators see it, since it shows
-where everyone is.
-"""
+"""The Nära Hem page in Home Assistant's sidebar, and the websocket commands it uses."""
 
 from __future__ import annotations
 
@@ -48,9 +42,7 @@ SETTINGS = (
 
 
 def _fingerprint() -> str:
-    """A short hash of every file of the page. It's part of the page's address, so browsers
-    fetch the page and all its modules again whenever any of them changes.
-    """
+    """Returns a short hash of every file of the page, for its address."""
     digest = hashlib.sha256()
     for path in sorted(p for p in FOLDER.rglob("*") if p.is_file()):
         digest.update(path.relative_to(FOLDER).as_posix().encode())
@@ -64,8 +56,7 @@ async def async_register(hass: HomeAssistant) -> None:
         return
     hass.data[REGISTERED] = True
     fingerprint = await hass.async_add_executor_job(_fingerprint)
-    # The page's modules import each other by relative address, so the fingerprint is a folder
-    # in the address rather than a query, which relative imports would leave behind.
+    # A folder, not a query: the modules' relative imports would drop a query.
     static = f"{STATIC}/{fingerprint}"
     served = hass.data.setdefault(f"{DOMAIN}_static", set())
     if static not in served:
@@ -119,9 +110,7 @@ def _coordinator(hass: HomeAssistant, entry_id: str):
 
 
 async def _run(hass, connection, msg, work) -> None:
-    """Runs work(coordinator) for the message's household and sends its result, or the
-    server's reason it couldn't.
-    """
+    """Runs work(coordinator) for the message's household and sends its result or error."""
     coordinator = _coordinator(hass, msg["entry_id"])
     if coordinator is None:
         connection.send_error(msg["id"], "not_found", "That household isn't set up")
@@ -227,9 +216,7 @@ async def accounts(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None
 
 
 def _then_refresh(call):
-    """Makes work that changes the household, then fetches it again so the page and entities
-    catch up.
-    """
+    """Makes work that changes the household, then fetches the household again."""
 
     async def work(coordinator):
         """Runs the change, then refreshes the household straight away."""

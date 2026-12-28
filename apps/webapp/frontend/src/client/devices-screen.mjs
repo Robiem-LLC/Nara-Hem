@@ -256,7 +256,6 @@ export async function devices() {
     }
     el('device-list').append(deviceRow(d));
   }
-  // The browser access card only appears when it has something to approve, manage or repair.
   const card = el('browser-access');
   if (card) {
     const filled = [

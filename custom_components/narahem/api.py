@@ -66,10 +66,7 @@ class NaraHemApi:
         return response.content_type, await response.read()
 
     async def _json(self, method: str, path: str, **kwargs: Any) -> Any:
-        """Sends a request and returns its JSON, raising NaraHemRefused with the server's reason
-        when it says no (a key that can't manage, someone already invited, a phone that can't
-        ring).
-        """
+        """Sends a request and returns its JSON, raising NaraHemRefused when the server says no."""
         response = await self._request(method, path, **kwargs)
         try:
             data = await response.json(content_type=None)
@@ -95,15 +92,11 @@ class NaraHemApi:
         return await self._json("GET", f"members/{member}/trips", params={"days": days})
 
     async def accounts(self) -> dict[str, Any]:
-        """Returns everyone in the household with their status and phones, and whether the key
-        shows everyone (managing keys).
-        """
+        """Returns everyone in the household, and whether the key shows everyone."""
         return await self._json("GET", "accounts")
 
     async def show(self, members: list[str], everyone: bool = False) -> dict[str, Any]:
-        """Sets who this key shows in Home Assistant, or everyone, including people who join
-        later.
-        """
+        """Sets who this key shows in Home Assistant, or everyone."""
         return await self._json("PUT", "members", json={"members": members, "everyone": everyone})
 
     async def invite(self, contact: str) -> dict[str, Any]:

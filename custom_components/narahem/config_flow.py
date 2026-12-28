@@ -59,9 +59,7 @@ class NaraHemConfigFlow(ConfigFlow, domain=DOMAIN):
         config = discovery_info.config
         self._url = f"http://{config['host']}:{config['port']}"
         self._async_abort_entries_match({CONF_URL: self._url})
-        # One card per add-on, however often it announces itself, so a reinstall doesn't add a
-        # second one but the dev add-on beside the release one gets its own. Ignoring the card
-        # ignores that add-on. Added households have the household's ID instead.
+        # One entry per add-on: a reinstall reuses it, and the dev add-on gets its own.
         await self.async_set_unique_id(f"addon_{discovery_info.slug}")
         self._abort_if_unique_id_configured()
         return await self.async_step_hassio_confirm()

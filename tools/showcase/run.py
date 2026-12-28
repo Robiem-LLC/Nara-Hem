@@ -206,13 +206,10 @@ def web(output):
 
 
 def start_home_assistant(folder):
-    """Starts a new Home Assistant at the showcase family's home with the integration installed,
-    onboards it and returns its process and an access token.
-    """
+    """Starts and onboards a Home Assistant with the integration; returns it and a token."""
     config = folder / "homeassistant"
     shutil.copytree(REPOSITORY / "custom_components/narahem", config / "custom_components/narahem")
     lat, lon = PLACES["Home"]
-    # Only what the page needs: the frontend (with onboarding and config) and the map.
     (config / "configuration.yaml").write_text(
         "homeassistant:\n  name: Home\n"
         f"  latitude: {lat}\n  longitude: {lon}\n  elevation: 20\n"

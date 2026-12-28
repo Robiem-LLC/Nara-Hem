@@ -1,9 +1,7 @@
-// The Nära Hem page's map: Google Maps when the server has a key, else OpenStreetMap with
-// Leaflet, behind the same few calls, and the page's methods that draw people, trips and places.
+// The Nära Hem page's maps: Google Maps or OpenStreetMap, and drawing on them.
 
 import { element } from './narahem-util.js';
 
-// The same dark style as Nära Hem's web app, used when Home Assistant is in dark mode.
 const GOOGLE_DARK = [
   { elementType: 'geometry', stylers: [{ color: '#1f2a36' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#1f2a36' }] },
@@ -201,10 +199,7 @@ function loadLeaflet(base) {
   return leaflet;
 }
 
-/**
- * Loads Google Maps once and returns the google.maps namespace. refused is called if Google
- * later turns the key down, for example because this address isn't in its website restrictions.
- */
+/** Loads Google Maps once; refused is called if Google later turns the key down. */
 function loadGoogle(key, refused) {
   googleRefused = refused;
   if (!googleLoad) {
@@ -227,11 +222,7 @@ function loadGoogle(key, refused) {
   return googleLoad;
 }
 
-/**
- * Lets Google see which address uses the key, so its website restrictions work. Home Assistant
- * sends no referrer; this sends only the address, without the page, and only while the page is
- * open. Returns a function that puts Home Assistant's own setting back.
- */
+/** Sends the page's address to Google, for the key's website restrictions; returns an undo. */
 export function sendOrigin() {
   const own = document.querySelector('meta[name="referrer"]')?.content || 'same-origin';
   const meta = document.createElement('meta');

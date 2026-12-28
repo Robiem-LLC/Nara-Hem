@@ -28,7 +28,6 @@ class NaraHemCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.api = api
         self.seen_alerts: set[str] | None = None
-        # Called with each new alert; the event entities listen here.
         self.alert_listeners: list = []
 
     async def _async_update_data(self) -> dict[str, Any]:

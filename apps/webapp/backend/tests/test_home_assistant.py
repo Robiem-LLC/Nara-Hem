@@ -85,8 +85,6 @@ class HomeAssistantTests(unittest.TestCase):
         }
         self.assertEqual(seen, set(names))
 
-        # The key keeps no list of members, so whoever is in the household is who it sees,
-        # people who join later included.
         with Session(self.app.state.engine) as db:
             stored = db.get(HomeAssistantKey, made.json()["key_id"])
             self.assertEqual((stored.members, stored.everyone), ("[]", True))
@@ -94,7 +92,6 @@ class HomeAssistantTests(unittest.TestCase):
         self.assertTrue(accounts["everyone"])
         self.assertTrue(all(a["shown"] for a in accounts["accounts"] if a["id"] in names.values()))
 
-        # Home Assistant can go back to chosen members.
         chosen = assistant.put(
             "/api/home-assistant/v1/members", json={"members": [names["Maya"]], "everyone": False}
         )
@@ -121,7 +118,6 @@ class HomeAssistantTests(unittest.TestCase):
         self.assertFalse(home_assistant.enabled())
         with patch.dict(os.environ, {home_assistant.ENVIRONMENT: " Yes "}):
             self.assertTrue(home_assistant.enabled())
-        # The add-on, even with a start script from before the setting existed.
         with patch.dict(
             os.environ,
             {home_assistant.ENVIRONMENT: "", home_assistant.INTERNAL_HOSTS: "narahem-addon:8080"},
@@ -315,7 +311,6 @@ class HomeAssistantTests(unittest.TestCase):
         places = manager.get("/api/home-assistant/v1/household").json()["places"]
         self.assertEqual({p["name"] for p in places}, before | {"Park"})
 
-        # Saved like a browser's place: signed by a household device and readable by phones.
         with Session(self.app.state.engine) as db:
             record = db.scalars(
                 select(EncryptedRecord)

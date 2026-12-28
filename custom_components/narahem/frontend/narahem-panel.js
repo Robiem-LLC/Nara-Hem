@@ -1,7 +1,4 @@
-// Nära Hem's page in Home Assistant's sidebar: the household like Nära Hem's web app. Everyone
-// on a map, their trips with routes, and the member list, where a key allowed to manage members
-// can invite, re-invite and revoke them. It talks to Home Assistant's websocket (panel.py), never
-// to the Nära Hem server directly.
+// Nära Hem's page in Home Assistant's sidebar. It talks only to Home Assistant (panel.py).
 
 import { mapMethods, sendOrigin } from './narahem-maps.js';
 import { membersMethods } from './narahem-members.js';
@@ -18,11 +15,8 @@ const TABS = [
   ['settings', 'Settings'],
 ];
 
-// Tabs with a map.
 const MAP_TABS = ['map', 'trips', 'places'];
 const REFRESH_MS = 30000;
-
-// The folder this page was loaded from, for its stylesheet and the map library.
 const BASE = new URL('.', import.meta.url).href.replace(/\/$/, '');
 
 class NaraHemPanel extends HTMLElement {
@@ -139,7 +133,6 @@ class NaraHemPanel extends HTMLElement {
     if (!this.entry) return;
     try {
       this.data = await this.ws('narahem/household');
-      // The same map as the web app: Google Maps when the server has a key.
       this.maps ??= await this.ws('narahem/maps').catch(() => ({ provider: 'openstreetmap' }));
     } catch (error) {
       this.message = error.message;
@@ -404,7 +397,6 @@ class NaraHemPanel extends HTMLElement {
   }
 }
 
-// Each tab's methods live in their own module; the page gets them all.
 Object.assign(
   NaraHemPanel.prototype,
   mapMethods,

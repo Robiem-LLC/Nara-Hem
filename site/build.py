@@ -54,8 +54,6 @@ SETUP_VIDEOS = {
 
 PHONE_SETUP = (("ios-setup", "iPhone"), ("android-setup", "Android"))
 
-# Home Assistant's own "My Home Assistant" badges (docs/marketing/badges): the image, its words,
-# and the link it opens in the visitor's Home Assistant, from the repository's address.
 HOME_ASSISTANT_BADGES = {
     "integration": (
         "home-assistant-integration.svg",
@@ -202,9 +200,7 @@ def phones_section(media, product):
 
 
 def home_assistant_badges(github):
-    """Returns {name: (image, words, link)} for Home Assistant's badges, or {} without the
-    repository's GitHub address.
-    """
+    """Returns {name: (image, words, link)} for Home Assistant's badges."""
     match = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+?)/?", github or "")
     if not match:
         return {}
@@ -299,7 +295,6 @@ def main(media, output):
             k: config.get(k, "")
             for k in ("name", "github", "testflight", "android", "contact", "kofi")
         },
-        # Kind words for the Support screen, each {"quote", "name"}; none, no section.
         "testimonials": config.get("testimonials", []),
         "alexa_name": config.get("alexa_name") or config["name"],
         "install": "setup.html",

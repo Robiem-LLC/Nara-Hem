@@ -1,6 +1,4 @@
-"""What a support request can safely include: the household's answer without the key or
-anyone's coordinates.
-"""
+"""Diagnostics for support: the household's answer without the key or coordinates."""
 
 from __future__ import annotations
 

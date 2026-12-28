@@ -1,5 +1,4 @@
-/* The Nära Hem page in Home Assistant's sidebar (narahem-panel.js). Home Assistant's theme
-   variables give it the same colours as the rest of Home Assistant. */
+/* The Nära Hem page in Home Assistant's sidebar. */
 :host {
   display: block;
   height: 100%;

@@ -27,9 +27,7 @@ def when(milliseconds: int | float | None) -> datetime | None:
 
 
 def minute(milliseconds: int | float | None) -> datetime | None:
-    """Like when(), to the minute: a phone checking in every few seconds while driving would
-    otherwise fill the logbook with a change each time.
-    """
+    """Like when(), to the minute, so driving doesn't fill the logbook."""
     moment = when(milliseconds)
     return moment.replace(second=0, microsecond=0) if moment else None
 
@@ -57,7 +55,6 @@ class NaraHemSensorDescription(SensorEntityDescription):
 
     value: Callable[[dict[str, Any]], Any]
     attributes: Callable[[dict[str, Any]], dict[str, Any]] | None = None
-    # A phone sometimes sends a location without this; keep the last value it did send.
     keep_last: bool = False
 
 
@@ -144,9 +141,7 @@ class NaraHemSensor(NaraHemMemberEntity, SensorEntity):
 
     @property
     def native_value(self) -> Any:
-        """Returns the value from the server's latest answer, or the last one the phone sent
-        when its newest location left it out.
-        """
+        """Returns the latest value, or the last one the phone sent."""
         value = self.entity_description.value(self.member)
         if not self.entity_description.keep_last or not self.member.get("location"):
             return value
