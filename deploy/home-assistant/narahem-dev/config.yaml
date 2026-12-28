@@ -2,7 +2,7 @@
 # in ../narahem but on the :dev image. Keep the two in step apart from these first lines and the
 # Dockerfile's image.
 name: Nära Hem (dev)
-version: '1.0.6-dev'
+version: '1.1.0-dev'
 slug: narahem_dev
 description: Test builds of Nära Hem from the dev branch. Not for your everyday household.
 stage: experimental
