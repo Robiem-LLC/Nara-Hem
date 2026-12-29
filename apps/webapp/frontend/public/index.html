@@ -702,17 +702,16 @@
         <p class="subtle">The map provider receives the region you view.</p>
       </section></template
     >
-    <!-- Trust the first administrator browser with Docker's device bootstrap token. -->
+    <!-- Trust the first administrator browser with the setup token. -->
     <template id="screen-first-device"
       ><section class="card">
         <h2>Approve your first device.</h2>
         <p>
-          Use the device bootstrap token from Docker to trust your first administrator browser.
-          Email confirmation is not required for this local step.
+          Enter the setup token you used on the setup page to trust this browser. It's in the
+          server's log: the container's log in Docker, or the Log tab of the Home Assistant add-on.
         </p>
-        <code>docker compose exec narahem python manage.py device-bootstrap-token</code>
         <form id="bootstrap-device">
-          <label for="bootstrap-device-token">Device bootstrap token</label
+          <label for="bootstrap-device-token">Setup token</label
           ><input
             id="bootstrap-device-token"
             name="bootstrap-device-token"

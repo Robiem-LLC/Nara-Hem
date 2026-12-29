@@ -70,7 +70,7 @@ async function signIn(page, slow) {
 async function bootstrap() {
   const { context, page } = await open(false);
   await signIn(page, false);
-  await page.getByLabel('Device bootstrap token', { exact: true }).fill(env.SHOWCASE_DEVICE_TOKEN);
+  await page.getByLabel('Setup token', { exact: true }).fill(env.SHOWCASE_DEVICE_TOKEN);
   await page.getByRole('button', { name: 'Trust this first device', exact: true }).click();
   await page.getByRole('heading', { name: 'Household map', exact: true }).waitFor();
   // The trusted browser signs the phone-enrollment service into the roster on load.

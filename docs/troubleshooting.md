@@ -17,11 +17,15 @@ It only exists until setup is done.
 
 ## The device bootstrap token
 
-Trusting your first browser asks for this token (or a six-digit code by email, once email works):
+Trusting your first browser asks for the setup token you entered on the setup page (or a
+six-digit code by email, once email works). If it's no longer in the log, Docker can show it again:
 
 ```bash
 docker compose exec narahem python manage.py device-bootstrap-token
 ```
+
+The Home Assistant add-on prints it on the Log tab when it first starts; after a restart, use the
+emailed code.
 
 ## Forgotten administrator password
 

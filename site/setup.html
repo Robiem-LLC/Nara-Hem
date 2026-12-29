@@ -211,12 +211,13 @@
           </p>
           <ol>
             <li>
-              On <strong>Approve your first device.</strong>, the page asks for a device bootstrap
-              token.
+              On <strong>Approve your first device.</strong>, enter the same setup token you used on
+              the setup page.
             </li>
             <li>
-              In Portainer, open the <strong>narahem</strong> container, choose
-              <strong>Console</strong>, connect with <code>/bin/sh</code> and run:
+              If it's no longer in the log: in Portainer, open the
+              <strong>narahem</strong> container, choose <strong>Console</strong>, connect with
+              <code>/bin/sh</code> and run:
               <pre><code>python manage.py device-bootstrap-token</code></pre>
               With Docker Compose:
               <code>docker compose exec narahem python manage.py device-bootstrap-token</code>.
