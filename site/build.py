@@ -55,17 +55,17 @@ SETUP_VIDEOS = {
 PHONE_SETUP = (("ios-setup", "iPhone"), ("android-setup", "Android"))
 
 HOME_ASSISTANT_BADGES = {
-    "integration": (
-        "home-assistant-integration.svg",
-        "Open integration on My Home Assistant",
-        "https://my.home-assistant.io/redirect/marketplace_repository/"
-        "?owner={owner}&repository={repository}&category=integration",
-    ),
     "add_on": (
         "home-assistant-add-on.svg",
         "Add app repository to My Home Assistant",
         "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/"
         "?repository_url={url}",
+    ),
+    "integration": (
+        "home-assistant-integration.svg",
+        "Open integration on My Home Assistant",
+        "https://my.home-assistant.io/redirect/marketplace_repository/"
+        "?owner={owner}&repository={repository}&category=integration",
     ),
 }
 
